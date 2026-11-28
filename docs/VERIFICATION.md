@@ -13,7 +13,7 @@ Recorded on 2026-11-28. Commands were run against this combined checkout. The FS
 | Frontend dependency audit | **Passed** | `npm audit --audit-level=high`: 0 vulnerabilities. |
 | Python dependency audit | **Passed** | `python -m pip_audit`: no known vulnerabilities. A local cache write warning occurred because this managed environment restricts that cache directory. |
 | Bandit | **Finding to review** | One Low/Medium-confidence B105 at the standard OAuth response field `token_type: "bearer"`. It is a protocol value, not a password or secret. No suppression was added; there are no Medium or High findings. |
-| Playwright full-stack acceptance | **Failed / needs local rerun** | Test and config are present. In the managed desktop environment, the browser reached sign-in and rendered the queue. The create request wrote a row to the disposable DB, but the browser stayed at “Creating…” and did not receive a response before the assertion timeout. Earlier attempts to run the API in a separate execution session also timed out. No pass is claimed; rerun against the disposable local API using the commands in the root README and inspect browser Network/API logs if it recurs. |
+| Playwright full-stack acceptance | **Scenario passed; clean process exit not verified** | The browser scenario reported `ok` (1 test, 4.3 seconds) against a disposable API/database after correcting filter selectors and allowing more time for ticket creation. The Playwright/PowerShell wrapper then remained open during teardown and had to be interrupted, so the runner's final summary/clean exit was not verified. Earlier attempts failed before the selector and timeout fixes. |
 | Lighthouse/accessibility score | **Not measured here** | Lighthouse must be run in the learner's browser; no score is claimed. |
 
 ## Important implementation decisions
@@ -29,7 +29,7 @@ Recorded on 2026-11-28. Commands were run against this combined checkout. The FS
 1. Start the backend with a migrated disposable SQLite database and a random `JWT_SECRET_KEY`; use port 8000 or set `E2E_API_BASE_URL`.
 2. From `frontend/`, run `npm ci`, `npx playwright install chromium`, and `npm run test:e2e`.
 3. The test starts Vite on port 59187 and then registers a synthetic user, creates a ticket, filters, changes status, and adds a comment.
-4. If a test fails, inspect `frontend/playwright-report/` and `frontend/test-results/`; do not report an unrun or failed browser check as passed.
+4. If a test fails or the runner hangs during cleanup, inspect `frontend/playwright-report/` and `frontend/test-results/`. The scenario result and command exit status are separate evidence.
 
 ## Security finding disposition
 

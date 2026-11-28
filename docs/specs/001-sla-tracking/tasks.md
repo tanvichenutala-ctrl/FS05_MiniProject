@@ -8,7 +8,7 @@
 | T4 | Add authenticated role-scoped `GET /tickets/summary` and tests for employee/agent counts. | Summary authorization criteria | Done; backend API tests |
 | T5 | Add frontend login, in-memory bearer token, and attach authorization headers to protected API calls. | React auth integration | Done; frontend tests |
 | T6 | Add summary cards and due/overdue displays to list/detail without breaking current ticket workflows. | Frontend SLA criteria | Done; five frontend tests and production build pass |
-| T7 | Add Playwright end-to-end coverage for login, ticket creation/filtering, detail, status and comment against a disposable API database. | End-to-end acceptance criterion | Test implemented; it reached login/queue but failed because ticket creation remained pending in this managed environment. See `docs/VERIFICATION.md` and rerun locally |
+| T7 | Add Playwright end-to-end coverage for login, ticket creation/filtering, detail, status and comment against a disposable API database. | End-to-end acceptance criterion | Browser scenario passed (1 test); runner hung during teardown, so clean exit remains unverified. See `docs/VERIFICATION.md` |
 | T8 | Update root/backend/frontend run instructions, AI usage log, verification record, and PR description. | Evidence and demo criteria | Done |
 | T9 | Run backend tests, frontend tests/build, migrations, Playwright, and scan/review findings. | All verification criteria | Partial; see `docs/VERIFICATION.md`; Playwright and Lighthouse remain learner-machine checks |
 

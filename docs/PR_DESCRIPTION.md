@@ -24,7 +24,7 @@
 - `npm audit --audit-level=high`: no vulnerabilities.
 - `pip-audit`: no known vulnerabilities.
 - Bandit reports one Low B105 on `token_type: "bearer"`, the OAuth scheme label; no Medium/High findings. The result is documented and not suppressed.
-- Playwright: test added; the managed environment reached login/queue but the create request remained pending, so the end-to-end test failed. Rerun locally against a disposable database and inspect API/network logs if it recurs.
+- Playwright: the full browser scenario reported passed (1 test, 4.3 seconds) against a disposable DB. The managed Windows runner then hung during teardown and was interrupted, so its clean exit was not verified; rerun locally.
 - Lighthouse: not run; capture the score in the review evidence before submission.
 
 ## Reviewer walkthrough
@@ -36,4 +36,4 @@
 
 ## AI usage
 
-See `docs/AI_USAGE.md`. Code, migrations, tests, scanner output, and test limitations were reviewed and recorded. A passing Playwright run and Lighthouse results must be captured on the learner's local machine before final acceptance.
+See `docs/AI_USAGE.md`. Code, migrations, tests, scanner output, and test limitations were reviewed and recorded. Capture the Playwright runner's clean completion and Lighthouse results on the learner's local machine before final acceptance.

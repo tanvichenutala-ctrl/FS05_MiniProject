@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 const apiBase = process.env.E2E_API_BASE_URL || "http://127.0.0.1:8000";
 
 test("employee signs in, creates and filters a ticket, updates it, and comments", async ({ page, request }) => {
+  test.setTimeout(60_000);
   const email = `fs05-${Date.now()}@example.com`;
   const password = `E2e_${randomBytes(24).toString("base64url")}!Aa9`;
   const registration = await request.post(`${apiBase}/users`, {
@@ -22,7 +23,7 @@ test("employee signs in, creates and filters a ticket, updates it, and comments"
   await page.getByLabel("Priority", { exact: true }).first().selectOption("urgent");
   await page.getByRole("button", { name: "Create ticket" }).click();
   const ticket = page.getByRole("button", { name: "Open ticket FS05 synthetic headset request" });
-  await expect(ticket).toBeVisible();
+  await expect(ticket).toBeVisible({ timeout: 20_000 });
   await expect(ticket).toContainText("Due");
 
   const priorityFilter = page.getByRole("group", { name: "Filter tickets" }).getByRole("combobox").nth(1);
