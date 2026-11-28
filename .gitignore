@@ -1,0 +1,28 @@
+# Python
+**/.venv/
+**/venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.coverage
+**/htmlcov/
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+
+# Local environment and secrets
+.env
+**/.env
+
+# JavaScript build and dependencies
+**/node_modules/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+
+# Editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
