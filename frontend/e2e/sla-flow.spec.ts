@@ -19,15 +19,16 @@ test("employee signs in, creates and filters a ticket, updates it, and comments"
 
   await page.getByLabel("Title").fill("FS05 synthetic headset request");
   await page.getByLabel("Description").fill("A fictional headset request created by the Playwright acceptance test.");
-  await page.getByLabel("Priority").selectOption("urgent");
+  await page.getByLabel("Priority", { exact: true }).first().selectOption("urgent");
   await page.getByRole("button", { name: "Create ticket" }).click();
   const ticket = page.getByRole("button", { name: "Open ticket FS05 synthetic headset request" });
   await expect(ticket).toBeVisible();
   await expect(ticket).toContainText("Due");
 
-  await page.getByLabel("Priority", { exact: true }).last().selectOption("low");
+  const priorityFilter = page.getByRole("group", { name: "Filter tickets" }).getByRole("combobox").nth(1);
+  await priorityFilter.selectOption("low");
   await expect(page.getByText("No matching tickets")).toBeVisible();
-  await page.getByLabel("Priority", { exact: true }).last().selectOption("urgent");
+  await priorityFilter.selectOption("urgent");
   await expect(ticket).toBeVisible();
   await ticket.click();
 
