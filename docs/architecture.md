@@ -35,7 +35,8 @@ FastAPI
 - SLA deadlines are stored as UTC timestamps on tickets.
 - `backend/app/sla.py` calculates the initial deadline from priority and recalculates it when an agent changes priority.
 - The API returns `sla_due_at` and `is_overdue` for tickets and counts visible tickets through `GET /tickets/summary`.
-- Exact durations, weekday behavior, and overdue definition are specified in `specs/001-sla-tracking/spec.md`.
+- Exact durations, weekday behavior, and overdue definition are specified in `docs/specs/001-sla-tracking/spec.md`.
+- CORS allows the local Vite development origin on port 5173 and the isolated Playwright origin on port 59187.
 
 ## Useful architecture questions
 1. Where are passwords and JWTs handled? `backend/app/security.py`; route dependencies are in `backend/app/main.py`.

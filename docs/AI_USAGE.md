@@ -1,13 +1,15 @@
-# AI Usage and Verification Log
+# AI usage and verification log
 
 Use this file to record AI assistance used on FS05. Keep real credentials, tokens, and customer data out of prompts and this log.
 
 | Date | Tool | Prompt/task | Changes accepted or rejected | Human checks performed |
 |---|---|---|---|---|
-| 2026-11-28 | Codex | Combined FS02 and FS03 into a single repository; prepared FS05 spec and implementation plan. | [Complete after implementation review.] | [Record tests and code review.] |
+| 2026-11-28 | Codex | Combined the existing FS02 FastAPI and FS03 React projects, prepared the FS05 specification, architecture, traceability tasks, and implementation plan. | Combined the projects under one repository; added repo and folder instructions; clarified weekend and UTC behavior before implementing. | Reviewed the folder map, routes, security, migrations, and original source copy boundaries. |
+| 2026-11-28 | Codex | Implement the priority SLA, migration, API summary, authentication-aware React flow, summary cards, and SLA displays. | Added UTC weekday calculator and tests; persisted/backfilled deadlines; added role-scoped summary; used in-memory tokens; kept employee priority update forbidden and agents' priority changes SLA-resetting. | Backend tests (20 pass), fresh/existing DB migration checks, frontend tests (5 pass), TypeScript/Vite build, dependency audits. Reviewed low Bandit B105 finding; retained and documented it as an OAuth bearer-label false positive. |
+| 2026-11-28 | Codex | Add an automated Playwright ticket flow and report actual verification status. | Added test for synthetic employee registration/login, ticket create/filter/detail/status/comment. Kept browser test pointed at an external disposable API and isolated Vite port. | Attempted full stack run; browser reached login/queue but the create request stayed pending and the test failed. See `VERIFICATION.md`; Lighthouse was not run. |
 
 ## Human review notes
 
-- Confirm the SLA policy and edge cases against `docs/specs/001-sla-tracking/spec.md`.
-- Review migrations, authorization, and generated tests manually.
-- Explain at least two AI-assisted implementation choices during the project review.
+- Confirm the SLA policy against `specs/001-sla-tracking/spec.md`: urgent 4 elapsed hours; high 1 weekday; normal 3 weekdays; low 5 weekdays; weekends skipped; UTC timestamps.
+- Review the migration/backfill, priority-change authorization, summary scope, and authentication headers.
+- Before submission, run Playwright and Lighthouse locally and capture the actual outputs. Explain at least two design choices during the company review.
