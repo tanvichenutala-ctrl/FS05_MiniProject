@@ -17,6 +17,7 @@ export function TicketCard({ ticket, onOpen }: Props) {
         <span className="ticket-card__description">{ticket.description}</span>
         <span className="ticket-card__footer">
           <span className={`priority priority--${ticket.priority}`}>{ticket.priority}</span>
+          <span className={ticket.is_overdue ? "sla sla--overdue" : "sla"}>{ticket.is_overdue ? "Overdue" : `Due ${new Date(ticket.sla_due_at).toLocaleString()}`}</span>
           <span>Open details <span aria-hidden="true">→</span></span>
         </span>
       </button>
