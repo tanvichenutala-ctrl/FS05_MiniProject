@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -10,14 +12,15 @@ from jwt.exceptions import InvalidTokenError
 
 from app.database import get_session
 from app.models import Comment, Task, Ticket, User
-from app.schemas import CommentCreate, CommentRead, Page, TaskCreate, TaskRead, TaskUpdate, TicketCreate, TicketRead, TicketUpdate, UserCreate, UserRead
+from app.schemas import CommentCreate, CommentRead, Page, TaskCreate, TaskRead, TaskUpdate, TicketCreate, TicketRead, TicketSummary, TicketUpdate, UserCreate, UserRead
 from app.security import create_access_token, hash_password, verify_password, decode_access_token
+from app.sla import calculate_sla_due_at
 
 app = FastAPI(title="FS02 Ticket API", version="1.0.0", description="Training API for FastAPI, persistence, migrations, pagination and structured errors.")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://127.0.0.1:59187"],
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
@@ -91,6 +94,11 @@ def login(form: OAuth2PasswordRequestForm = Depends(), session: Session = Depend
             headers={"WWW-Authenticate": "Bearer"},
         )
     return {"access_token": create_access_token(user.id), "token_type": "bearer"}
+
+
+@app.get("/auth/me", response_model=UserRead, tags=["authentication"])
+def read_current_user(current_user: User = Depends(get_current_user)):
+    return current_user
 
 
 @app.post("/users", response_model=UserRead, status_code=status.HTTP_201_CREATED, tags=["users"])
@@ -179,7 +187,12 @@ def create_ticket(payload: TicketCreate, current_user: User = Depends(get_curren
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Employees can create tickets only for themselves.")
     if session.get(User, payload.owner_id) is None:
         raise HTTPException(status_code=404, detail="Owner not found.")
-    ticket = Ticket(**payload.model_dump())
+    now = datetime.now(UTC)
+    ticket = Ticket(
+        **payload.model_dump(),
+        created_at=now,
+        sla_due_at=calculate_sla_due_at(now, payload.priority),
+    )
     session.add(ticket)
     session.commit()
     session.refresh(ticket)
@@ -204,6 +217,27 @@ def list_tickets(status_filter: str | None = Query(default=None, alias="status",
     return Page(items=items, total=total, limit=limit, offset=offset)
 
 
+@app.get("/tickets/summary", response_model=TicketSummary, tags=["tickets"])
+def ticket_summary(current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    visible = select(Ticket.id)
+    if current_user.role != "agent":
+        visible = visible.where(Ticket.owner_id == current_user.id)
+    visible_ids = visible.subquery()
+    now = datetime.now(UTC)
+    visible_ticket_ids = Ticket.id.in_(select(visible_ids.c.id))
+    open_count = session.scalar(select(func.count()).select_from(Ticket).where(visible_ticket_ids, Ticket.status == "open")) or 0
+    in_progress_count = session.scalar(select(func.count()).select_from(Ticket).where(visible_ticket_ids, Ticket.status == "in_progress")) or 0
+    closed_count = session.scalar(select(func.count()).select_from(Ticket).where(visible_ticket_ids, Ticket.status == "closed")) or 0
+    overdue_count = session.scalar(
+        select(func.count()).select_from(Ticket).where(
+            visible_ticket_ids,
+            Ticket.status.in_(["open", "in_progress"]),
+            Ticket.sla_due_at <= now,
+        )
+    ) or 0
+    return TicketSummary(open=open_count, in_progress=in_progress_count, closed=closed_count, overdue=overdue_count)
+
+
 @app.get("/tickets/{ticket_id}", response_model=TicketRead, tags=["tickets"])
 def get_ticket(ticket_id: int, current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
     return authorized_ticket(ticket_id, current_user, session)
@@ -216,8 +250,13 @@ def replace_ticket(ticket_id: int, payload: TicketCreate, current_user: User = D
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Employees cannot change ticket ownership.")
     if session.get(User, payload.owner_id) is None:
         raise HTTPException(status_code=404, detail="Owner not found.")
+    priority_changed = payload.priority != ticket.priority
+    if priority_changed and current_user.role != "agent":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only agents can change ticket priority.")
     for key, value in payload.model_dump().items():
         setattr(ticket, key, value)
+    if priority_changed:
+        ticket.sla_due_at = calculate_sla_due_at(datetime.now(UTC), payload.priority)
     session.commit()
     session.refresh(ticket)
     return ticket
@@ -226,8 +265,14 @@ def replace_ticket(ticket_id: int, payload: TicketCreate, current_user: User = D
 @app.patch("/tickets/{ticket_id}", response_model=TicketRead, tags=["tickets"])
 def patch_ticket(ticket_id: int, payload: TicketUpdate, current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
     ticket = authorized_ticket(ticket_id, current_user, session)
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    priority_changed = "priority" in changes and changes["priority"] != ticket.priority
+    if priority_changed and current_user.role != "agent":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only agents can change ticket priority.")
+    for key, value in changes.items():
         setattr(ticket, key, value)
+    if priority_changed:
+        ticket.sla_due_at = calculate_sla_due_at(datetime.now(UTC), changes["priority"])
     session.commit()
     session.refresh(ticket)
     return ticket

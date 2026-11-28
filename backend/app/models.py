@@ -4,6 +4,7 @@ from sqlalchemy import Date, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.sla import UTCDateTime, ticket_is_overdue
 
 
 class Task(Base):
@@ -36,8 +37,13 @@ class Ticket(Base):
     priority: Mapped[str] = mapped_column(String(20), nullable=False, default="normal", index=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    sla_due_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, index=True)
     owner: Mapped[User] = relationship(back_populates="tickets")
     comments: Mapped[list["Comment"]] = relationship(back_populates="ticket", cascade="all, delete-orphan")
+
+    @property
+    def is_overdue(self) -> bool:
+        return ticket_is_overdue(self.status, self.sla_due_at)
 
 
 class Comment(Base):
