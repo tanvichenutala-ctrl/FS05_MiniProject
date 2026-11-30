@@ -1,6 +1,6 @@
-# FS05 React ticket frontend
+# FS03/FS05/FS06 React ticket frontend
 
-React 19 + Vite + TypeScript frontend for the combined FS02/FS03/FS05 repository. The frontend signs in through the FastAPI token endpoint, keeps the bearer token in memory, and sends it with protected ticket requests. It renders role-visible ticket data, SLA deadlines, overdue indicators, and summary counts.
+React 19 + Vite + TypeScript frontend for the combined FS02/FS03/FS05/FS06 repository. The frontend signs in through the FastAPI token endpoint, keeps the bearer token in memory, and sends it with protected requests. It renders role-visible ticket data, SLA deadlines, AI-assisted editable triage, and a streaming assistant panel. AI defaults to mock mode and requires no key for local practice.
 
 ## Install and run
 
@@ -12,6 +12,8 @@ npm run dev
 ```
 
 Run the FastAPI service from the sibling `backend/` folder; see the repository root README. Open <http://127.0.0.1:5173> and sign in with the synthetic employee or agent account provisioned by `backend/seed.py`. Set `VITE_API_BASE_URL` in `.env` if the API uses a different address. Do not put passwords or tokens in `.env`.
+
+Provider API keys belong only in `backend/.env` and are read by FastAPI. Never put an LLM key in the frontend environment. The UI labels mock/fallback results and requires the user to review or edit a suggestion before ticket creation.
 
 ## Checks
 

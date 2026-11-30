@@ -1,12 +1,12 @@
-# Seanergy FS05 SLA Tracking Mini-Project
+# Seanergy Full Stack Training Project (FS02–FS06)
 
-This repository combines the prior FS02 FastAPI backend and FS03 React frontend, then adds FS05 priority-based SLA tracking. The source folders on Desktop were left untouched. Use fictional data only.
+This repository combines the prior FS02 FastAPI backend and FS03 React frontend, adds FS05 priority-based SLA tracking, and now includes FS06 optional AI triage and streaming. The source folders on Desktop were left untouched. Use fictional data only.
 
 ## Repository map
 
-- `backend/` — FastAPI, authenticated ticket API, UTC SLA logic, Alembic migrations, seed data, unit/API tests, and FS04 threat/scanning notes.
-- `frontend/` — React + TypeScript UI, Vitest tests, and Playwright acceptance test.
-- `docs/specs/001-sla-tracking/` — approved feature specification, implementation plan, and traceability tasks.
+- `backend/` — FastAPI, authenticated ticket API, UTC SLA logic, optional OpenAI/Anthropic adapters, prompts, migrations, synthetic evaluation cases and tests.
+- `frontend/` — React + TypeScript UI, ticket triage controls, a streaming assistant, Vitest tests, and Playwright acceptance test.
+- `docs/specs/001-sla-tracking/` and `docs/specs/002-fs06-ai-triage/` — feature specifications, implementation plans, and traceability tasks.
 - `docs/architecture.md`, `docs/AI_USAGE.md`, `docs/VERIFICATION.md`, `docs/PR_DESCRIPTION.md` — project map and review evidence.
 
 ## Local setup (PowerShell)
@@ -41,7 +41,13 @@ npm ci
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>. Sign in with the seeded employee or agent account and the temporary password from terminal 1. The access token remains in memory and is cleared on page reload or sign out.
+Open <http://127.0.0.1:5173>. Sign in with the seeded employee or agent account and the temporary password from terminal 1. The access token remains in memory and is cleared on page reload or sign out. FS06 uses mock mode by default and works without a provider account or API key.
+
+### Enable live FS06 provider calls later
+
+Copy `backend\.env.example` to `backend\.env` and set `AI_PROVIDER` to `openai` or `anthropic`, with the matching API key and model name supplied by the provider. The backend reads this ignored local file; React never receives the key. Keep using `AI_PROVIDER=mock` when you have no key. ChatGPT subscription access does not itself provide API usage. Use synthetic data and check provider terms before sending training examples.
+
+After installing backend requirements, apply migration `0005_fs06_ai_triage` with `python -m alembic upgrade head`. In `/docs`, use `POST /ai/triage`, `POST /ai/triage/{suggestion_id}/decision`, and `POST /ai/chat/stream` after authenticating. The UI shows when a result is mock, fallback, or live and lets you edit the suggested fields before creating a ticket.
 
 ## Verify the implementation
 
@@ -76,3 +82,5 @@ npm run test:e2e
 Playwright starts its own Vite server on port 59187; it does not manage or modify the database or backend server. Use a disposable database for this test because it creates a synthetic account and ticket. The default E2E API address is `http://127.0.0.1:8000`; override `E2E_API_BASE_URL` if yours differs. If Windows Application Control blocks Python, native modules, or a browser binary, use an IT-approved environment and record that the check could not run; do not bypass the policy.
 
 See [docs/VERIFICATION.md](docs/VERIFICATION.md) for the commands run here and actual results. See [docs/specs/001-sla-tracking/spec.md](docs/specs/001-sla-tracking/spec.md) for accepted SLA behavior and the company evaluation targets.
+
+For FS06 setup, evaluation cases, evidence limits, and provider-key handling, see [docs/specs/002-fs06-ai-triage/spec.md](docs/specs/002-fs06-ai-triage/spec.md). Run the 20-case synthetic evaluation from `backend/` with `python -m scripts.evaluate_triage`; its CSV is ignored by Git. A mock or fallback report is useful for practice, but is not live-provider accuracy evidence.

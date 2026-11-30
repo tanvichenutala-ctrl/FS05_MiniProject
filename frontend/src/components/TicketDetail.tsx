@@ -41,7 +41,7 @@ export function TicketDetail({ token, ticketId, canChangePriority, onClose, onCh
       {!loading && error && !ticket && <p className="error-state" role="alert">{error}</p>}
       {!loading && ticket && <>
         <h3 className="detail-title">{ticket.title}</h3><p>{ticket.description}</p>
-        <div className="detail-meta"><span className={`badge badge--${ticket.status}`}>{ticket.status.replace("_", " ")}</span><span className={`priority priority--${ticket.priority}`}>{ticket.priority} priority</span><span>Owner #{ticket.owner_id}</span><span className={ticket.is_overdue ? "sla sla--overdue" : "sla"} aria-live="polite">{ticket.is_overdue ? "Overdue" : `SLA due ${new Date(ticket.sla_due_at).toLocaleString()}`}</span></div>
+        <div className="detail-meta"><span className={`badge badge--${ticket.status}`}>{ticket.status.replace("_", " ")}</span><span className={`priority priority--${ticket.priority}`}>{ticket.priority} priority</span><span>Category: {ticket.category}</span><span>Owner #{ticket.owner_id}</span><span className={ticket.is_overdue ? "sla sla--overdue" : "sla"} aria-live="polite">{ticket.is_overdue ? "Overdue" : `SLA due ${new Date(ticket.sla_due_at).toLocaleString()}`}</span></div>
         <label htmlFor="ticket-status">Update status</label>
         <select id="ticket-status" value={ticket.status} onChange={(event) => changeStatus(event.target.value as TicketStatus)}>
           <option value="open">Open</option><option value="in_progress">In progress</option><option value="closed">Closed</option>

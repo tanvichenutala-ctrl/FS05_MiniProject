@@ -5,7 +5,7 @@ import App from "./App";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const ticket = { id: 7, title: "Laptop repair", description: "Screen flickers", status: "open", priority: "high", owner_id: 1, created_at: "2026-11-25T10:00:00Z", sla_due_at: "2026-11-26T10:00:00Z", is_overdue: false };
+const ticket = { id: 7, title: "Laptop repair", description: "Screen flickers", status: "open", category: "hardware", priority: "high", owner_id: 1, created_at: "2026-11-25T10:00:00Z", sla_due_at: "2026-11-26T10:00:00Z", is_overdue: false };
 const user = { id: 1, name: "Demo Employee", email: "employee@example.test", role: "employee" };
 const summary = { open: 1, in_progress: 0, closed: 0, overdue: 0 };
 function jsonResponse(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
@@ -96,5 +96,46 @@ describe("FS05 SLA ticket frontend", () => {
     await actor.click(screen.getByRole("button", { name: "Add comment" }));
     expect(await screen.findByText("Please check the display cable.")).toBeInTheDocument();
     await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => new Headers(init?.headers).get("Authorization") === "Bearer test-token")).toBe(true));
+  });
+
+  it("shows the triage suggestion, lets the user override it, then records the decision", async () => {
+    const createdTicket = { ...ticket, id: 8, title: "VPN unavailable", category: "network", priority: "high" };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/ai/triage")) return jsonResponse({ suggestion_id: 42, suggestion: { category: "network", priority: "high", suggested_reply: "We will review the connection issue." }, provider: "mock", mode: "mock", model: null, input_tokens: null, output_tokens: null, latency_ms: 1, fallback_used: false, fallback_reason: null, structured_output_valid: null, prompt_version: "triage-v1" });
+      if (url.endsWith("/tickets") && init?.method === "POST") return jsonResponse(createdTicket, 201);
+      if (url.endsWith("/ai/triage/42/decision")) return jsonResponse({ suggestion_id: 42, decision: "overridden", logged: true });
+      return responseFor(url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    const actor = await signIn();
+    await actor.type(screen.getByLabelText(/Title/), "VPN unavailable");
+    await actor.type(screen.getByLabelText(/Description/), "The VPN cannot connect.");
+    await actor.click(screen.getByRole("button", { name: "Suggest category, priority & reply" }));
+    expect(await screen.findByText("Demo mode: no external API was called. Review and edit all fields.")).toBeInTheDocument();
+    await actor.selectOptions(screen.getByLabelText("Category"), "software");
+    await actor.click(screen.getByRole("button", { name: "Create ticket" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith("/ai/triage/42/decision") && init?.method === "POST")).toBe(true));
+    const createCall = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith("/tickets") && init?.method === "POST");
+    expect(JSON.parse(String(createCall?.[1]?.body))).toMatchObject({ category: "software", priority: "high" });
+    const decisionCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/ai/triage/42/decision"));
+    expect(JSON.parse(String(decisionCall?.[1]?.body))).toMatchObject({ ticket_id: 8, category: "software", priority: "high" });
+  });
+
+  it("renders text from the authenticated streaming assistant endpoint", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/ai/chat/stream")) {
+        return new Response('data: {"delta":"Streamed answer"}\n\ndata: [DONE]\n\n', { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      return responseFor(url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    const actor = await signIn();
+    await actor.type(screen.getByLabelText("Ask a question"), "How should I triage a ticket?");
+    await actor.click(screen.getByRole("button", { name: "Ask assistant" }));
+    expect(await screen.findByText("Streamed answer")).toBeInTheDocument();
   });
 });

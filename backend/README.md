@@ -78,6 +78,14 @@ The combined React UI signs in through `/auth/token`, asks `/auth/me` for the cu
 
 The ticket deadline is assigned at creation and returned as `sla_due_at`; the API calculates `is_overdue` for open/in-progress tickets. Urgent is four elapsed hours; High, Normal, and Low are one, three, and five weekdays, skipping weekends while preserving UTC time of day. An agent changing priority restarts that ticket's SLA. `GET /tickets/summary` returns status and overdue counts for tickets visible to the authenticated user. See `../docs/specs/001-sla-tracking/spec.md` for the complete policy.
 
+## FS06 AI triage and streaming
+
+The AI feature defaults to `AI_PROVIDER=mock`; it works locally without an API account or key and makes no external call in that mode. For live calls, copy `.env.example` to `.env`, choose `openai` or `anthropic`, and enter a provider API key and a model available to your provider account. Keep `.env` private and out of Git. The key is read only by FastAPI and is never sent to React. ChatGPT and provider API usage are separate; see the root README for the local UI flow.
+
+`POST /ai/triage` returns Pydantic-validated category, priority, reply, provider mode, latency, and token usage. Inputs have email and phone patterns masked before the backend calls a provider. Provider errors and missing keys return an explicitly labelled fallback. `POST /ai/triage/{suggestion_id}/decision` records whether the user accepted or edited the suggestion. `/ai/chat/stream` returns server-sent events; `scripts/streaming_demo.py` demonstrates synchronous and asynchronous streaming. No generated reply is automatically posted as a ticket comment.
+
+From this folder, run `python -m scripts.evaluate_triage` for the 20 synthetic examples. It writes a local report under `evaluation/` (ignored by Git). Do not count mock/fallback rows as live provider accuracy evidence. See `../docs/specs/002-fs06-ai-triage/spec.md` and `../docs/specs/002-fs06-ai-triage/tasks.md` for requirements and traceability.
+
 ## Run the tests
 
 ```powershell
@@ -130,6 +138,9 @@ See [FS04_THREATS.md](FS04_THREATS.md) for the five-threat list to review and co
 | GET, PUT, PATCH, DELETE | `/tickets/{ticket_id}` | Access own ticket as employee; agents can access all |
 | GET, POST | `/tickets/{ticket_id}/comments` | Access comments only when authorized for the ticket |
 | GET | `/tickets/summary` | Counts for visible tickets by status and overdue state |
+| POST | `/ai/triage` | Authenticated schema-validated triage suggestion and metrics |
+| POST | `/ai/triage/{suggestion_id}/decision` | Record accepted/overridden suggestion for an authorized ticket |
+| POST | `/ai/chat/stream` | Authenticated streaming assistant response (SSE) |
 
 Errors use a compact Problem Details response with `type`, `title`, `status`, `detail`, and `instance`. SQL statements are constructed through SQLAlchemy ORM expressions and bound parameters, rather than string concatenation.
 
