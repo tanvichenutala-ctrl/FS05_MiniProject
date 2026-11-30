@@ -41,7 +41,19 @@ def mask_pii(text: str) -> str:
 
 
 def _fallback_suggestion(title: str, description: str) -> TriageSuggestion:
-    text = f"{title} {description}".casefold()
+    text = _triage_text(title, description)
+    return TriageSuggestion(
+        category=_fallback_category(text),
+        priority=_fallback_priority(text),
+        suggested_reply="Thanks for reporting this. We have recorded the issue and will review it. Please add any relevant troubleshooting steps if available.",
+    )
+
+
+def _triage_text(title: str, description: str) -> str:
+    return f"{title} {description}".casefold()
+
+
+def _fallback_category(text: str) -> str:
     if any(word in text for word in ("password", "permission", "access", "locked out", "login")):
         category = "access"
     elif any(word in text for word in ("account", "profile", "email account", "mailbox")):
@@ -55,6 +67,10 @@ def _fallback_suggestion(title: str, description: str) -> TriageSuggestion:
     else:
         category = "other"
 
+    return category
+
+
+def _fallback_priority(text: str) -> str:
     if any(word in text for word in ("urgent", "cannot work", "can't work", "business stopped", "all users")):
         priority = "urgent"
     elif any(word in text for word in ("blocked", "unable", "not working", "work stopped")):
@@ -64,11 +80,12 @@ def _fallback_suggestion(title: str, description: str) -> TriageSuggestion:
     else:
         priority = "normal"
 
-    return TriageSuggestion(
-        category=category,
-        priority=priority,
-        suggested_reply="Thanks for reporting this. We have recorded the issue and will review it. Please add any relevant troubleshooting steps if available.",
-    )
+    return priority
+
+
+def _serialize_triage_input(title: str, description: str) -> str:
+    """Serialize ticket fields that have already been masked."""
+    return json.dumps({"title": title, "description": description}, ensure_ascii=False)
 
 
 def _provider_settings() -> tuple[str, str | None, str | None, float]:
@@ -104,7 +121,7 @@ def _openai_triage(title: str, description: str, api_key: str, model: str, timeo
     response = client.responses.parse(
         model=model,
         instructions=prompt_text("triage_v1.txt"),
-        input=json.dumps({"title": title, "description": description}, ensure_ascii=False),
+        input=_serialize_triage_input(title, description),
         text_format=TriageSuggestion,
         max_output_tokens=350,
     )
@@ -123,7 +140,7 @@ def _anthropic_triage(title: str, description: str, api_key: str, model: str, ti
         model=model,
         max_tokens=350,
         system=prompt_text("triage_v1.txt"),
-        messages=[{"role": "user", "content": json.dumps({"title": title, "description": description}, ensure_ascii=False)}],
+        messages=[{"role": "user", "content": _serialize_triage_input(title, description)}],
         tools=[{
             "name": "return_ticket_triage",
             "description": "Return the category, priority, and concise suggested reply for this ticket.",
