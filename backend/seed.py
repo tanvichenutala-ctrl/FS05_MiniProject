@@ -1,12 +1,14 @@
 """Insert synthetic FS04 demo accounts and tickets using hashed passwords."""
 
 import os
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models import Ticket, User
 from app.security import hash_password
+from app.sla import calculate_sla_due_at
 
 
 EMPLOYEE_EMAIL = "trainee@example.test"
@@ -40,10 +42,11 @@ def main():
 
         existing = session.scalar(select(Ticket.id).where(Ticket.title == "Laptop repair request"))
         if existing is None:
+            created_at = datetime.now(UTC)
             session.add_all([
-                Ticket(title="Laptop repair request", description="Synthetic example ticket.", status="open", priority="high", owner_id=employee.id),
-                Ticket(title="VPN access request", description="Synthetic example ticket.", status="in_progress", priority="normal", owner_id=employee.id),
-                Ticket(title="Keyboard replacement", description="Synthetic example ticket.", status="closed", priority="low", owner_id=employee.id),
+                Ticket(title="Laptop repair request", description="Synthetic example ticket.", status="open", priority="high", owner_id=employee.id, created_at=created_at, sla_due_at=calculate_sla_due_at(created_at, "high")),
+                Ticket(title="VPN access request", description="Synthetic example ticket.", status="in_progress", priority="normal", owner_id=employee.id, created_at=created_at, sla_due_at=calculate_sla_due_at(created_at, "normal")),
+                Ticket(title="Keyboard replacement", description="Synthetic example ticket.", status="closed", priority="low", owner_id=employee.id, created_at=created_at, sla_due_at=calculate_sla_due_at(created_at, "low")),
             ])
         session.commit()
     print(f"Seed complete. Synthetic accounts: {EMPLOYEE_EMAIL} (employee), {AGENT_EMAIL} (agent).")

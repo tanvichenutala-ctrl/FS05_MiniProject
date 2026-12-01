@@ -3,10 +3,12 @@ import { createTicket } from "../api/client";
 import type { TicketPriority } from "../types";
 
 interface Props {
+  token: string;
+  ownerId: number;
   onCreated: () => void;
 }
 
-export function CreateTicketForm({ onCreated }: Props) {
+export function CreateTicketForm({ token, ownerId, onCreated }: Props) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<TicketPriority>("normal");
@@ -24,8 +26,7 @@ export function CreateTicketForm({ onCreated }: Props) {
     setError("");
     setSaving(true);
     try {
-      const ownerId = Number(import.meta.env.VITE_TRAINING_OWNER_ID || 1);
-      await createTicket({ title: cleanTitle, description: cleanDescription, priority, owner_id: ownerId });
+      await createTicket(token, { title: cleanTitle, description: cleanDescription, priority, owner_id: ownerId });
       setTitle(""); setDescription(""); setPriority("normal");
       onCreated();
     } catch (err) {

@@ -6,8 +6,8 @@
 4. **Backend verification** — add unit tests for all priorities, weekend and boundary cases, overdue rules, summary scoping, and route behavior.
 5. **Frontend auth integration** — add a login form that calls the existing OAuth token endpoint; keep the token in memory and attach it to every protected API call.
 6. **Frontend SLA experience** — add summary cards, due date and overdue indicators to ticket cards/detail, and retain existing filters and interactions.
-7. **End-to-end verification** — add one Playwright scenario that logs in, creates a ticket, observes its deadline and summary count, and exercises the overdue presentation using deterministic test data or a test clock.
-8. **Review and evidence** — run backend tests, frontend tests/build, migration checks, and Playwright; inspect AI-generated changes; update AI-usage log, README, and PR description.
+7. **End-to-end verification** — add one Playwright scenario that logs in, creates a ticket, observes its deadline, filters the queue, opens detail, changes status, and adds a comment. Use a disposable local API database; backend unit/API tests cover deterministic overdue cases.
+8. **Review and evidence** — run backend tests, frontend tests/build, migration checks, and Playwright; inspect AI-generated changes; update AI-usage log, verification record, README, and PR description.
 
 ## Risk controls
 - Never copy `.env`, `.db`, `.venv`, `node_modules`, or build outputs into Git.

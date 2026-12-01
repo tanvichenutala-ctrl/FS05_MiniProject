@@ -20,6 +20,7 @@
 **/coverage/
 **/playwright-report/
 **/test-results/
+**/.playwright-browsers/
 
 # Editor and OS files
 .vscode/

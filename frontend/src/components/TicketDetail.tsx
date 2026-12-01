@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createComment, getTicket, listComments, updateTicketStatus } from "../api/client";
+import { createComment, getTicket, listComments, updateTicketPriority, updateTicketStatus } from "../api/client";
 import type { Ticket, TicketComment, TicketStatus } from "../types";
 
-interface Props { ticketId: number; onClose: () => void; onChanged: () => void; }
+interface Props { token: string; ticketId: number; canChangePriority: boolean; onClose: () => void; onChanged: () => void; }
 
-export function TicketDetail({ ticketId, onClose, onChanged }: Props) {
+export function TicketDetail({ token, ticketId, canChangePriority, onClose, onChanged }: Props) {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -14,15 +14,15 @@ export function TicketDetail({ ticketId, onClose, onChanged }: Props) {
   useEffect(() => {
     let active = true;
     setLoading(true); setError("");
-    Promise.all([getTicket(ticketId), listComments(ticketId)])
+    Promise.all([getTicket(token, ticketId), listComments(token, ticketId)])
       .then(([data, entries]) => { if (active) { setTicket(data); setComments(entries); } })
       .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : "Could not load ticket details."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [ticketId]);
+  }, [token, ticketId]);
 
   async function changeStatus(value: TicketStatus) {
-    try { const updated = await updateTicketStatus(ticketId, value); setTicket(updated); onChanged(); }
+    try { const updated = await updateTicketStatus(token, ticketId, value); setTicket(updated); onChanged(); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not update status."); }
   }
 
@@ -30,7 +30,7 @@ export function TicketDetail({ ticketId, onClose, onChanged }: Props) {
     event.preventDefault();
     const text = comment.trim();
     if (!text) { setError("Write a comment before submitting."); return; }
-    try { const added = await createComment(ticketId, text); setComments((current) => [...current, added]); setComment(""); setError(""); }
+    try { const added = await createComment(token, ticketId, text); setComments((current) => [...current, added]); setComment(""); setError(""); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not add comment."); }
   }
 
@@ -41,11 +41,18 @@ export function TicketDetail({ ticketId, onClose, onChanged }: Props) {
       {!loading && error && !ticket && <p className="error-state" role="alert">{error}</p>}
       {!loading && ticket && <>
         <h3 className="detail-title">{ticket.title}</h3><p>{ticket.description}</p>
-        <div className="detail-meta"><span className={`badge badge--${ticket.status}`}>{ticket.status.replace("_", " ")}</span><span className={`priority priority--${ticket.priority}`}>{ticket.priority} priority</span><span>Owner #{ticket.owner_id}</span></div>
+        <div className="detail-meta"><span className={`badge badge--${ticket.status}`}>{ticket.status.replace("_", " ")}</span><span className={`priority priority--${ticket.priority}`}>{ticket.priority} priority</span><span>Owner #{ticket.owner_id}</span><span className={ticket.is_overdue ? "sla sla--overdue" : "sla"} aria-live="polite">{ticket.is_overdue ? "Overdue" : `SLA due ${new Date(ticket.sla_due_at).toLocaleString()}`}</span></div>
         <label htmlFor="ticket-status">Update status</label>
         <select id="ticket-status" value={ticket.status} onChange={(event) => changeStatus(event.target.value as TicketStatus)}>
           <option value="open">Open</option><option value="in_progress">In progress</option><option value="closed">Closed</option>
         </select>
+        {canChangePriority && <><label htmlFor="ticket-priority-update">Update priority</label><select id="ticket-priority-update" value={ticket.priority} onChange={async (event) => {
+          const priority = event.target.value as Ticket["priority"];
+          try {
+            const updated = await updateTicketPriority(token, ticketId, priority);
+            setTicket(updated); onChanged();
+          } catch (err) { setError(err instanceof Error ? err.message : "Could not update priority."); }
+        }}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select><p className="muted">Changing priority resets the SLA deadline.</p></>}
         <div className="comments"><h3>Comments <span className="count">{comments.length}</span></h3>
           {comments.length === 0 ? <p className="muted">No comments yet.</p> : <ul className="comment-list">{comments.map((entry) => <li key={entry.id}><p>{entry.body}</p><time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString()}</time></li>)}</ul>}
           <form onSubmit={submitComment}><label htmlFor="new-comment">Add a comment</label><textarea id="new-comment" rows={3} value={comment} onChange={(event) => setComment(event.target.value)} required /><button className="button button--secondary" type="submit">Add comment</button></form>

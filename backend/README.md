@@ -43,7 +43,7 @@ python seed.py
 python -m alembic current
 ```
 
-The migration history starts with the task table and adds `due_date`, users, and tickets/comments in the second revision; the third revision adds authentication fields. The seed script is repeatable and uses synthetic values only.
+The migration history starts with the task table and adds `due_date`, users, and tickets/comments in the second revision; the third revision adds authentication; the fourth adds and backfills UTC SLA deadlines. The seed script is repeatable and uses synthetic values only.
 
 ## FS04 authentication lab
 
@@ -72,7 +72,11 @@ Keep `JWT_SECRET_KEY` in that terminal for the server lifetime so tokens can be 
 - Every protected ticket route requires a bearer token. Missing/invalid/expired tokens return 401; an authenticated employee requesting another user's resource returns 403.
 - `/tasks` remains the separate FS02 CRUD exercise and is not covered by this ticket authorization lab.
 
-The existing FS03 React UI does not yet send login tokens. Its ticket requests will receive 401 until a login flow and bearer-token handling are added to that frontend. The API can be evaluated independently through `/docs` and the tests below.
+The combined React UI signs in through `/auth/token`, asks `/auth/me` for the current employee/agent profile, and keeps the token in memory. It sends a bearer token with every protected ticket call and clears it on sign-out or reload. The FS05 UI adds SLA deadlines and overdue state, plus a role-scoped ticket summary.
+
+### FS05 SLA tracking
+
+The ticket deadline is assigned at creation and returned as `sla_due_at`; the API calculates `is_overdue` for open/in-progress tickets. Urgent is four elapsed hours; High, Normal, and Low are one, three, and five weekdays, skipping weekends while preserving UTC time of day. An agent changing priority restarts that ticket's SLA. `GET /tickets/summary` returns status and overdue counts for tickets visible to the authenticated user. See `../docs/specs/001-sla-tracking/spec.md` for the complete policy.
 
 ## Run the tests
 
@@ -119,11 +123,13 @@ See [FS04_THREATS.md](FS04_THREATS.md) for the five-threat list to review and co
 | GET, POST | `/tasks` | List and create tasks |
 | GET, PUT, PATCH, DELETE | `/tasks/{task_id}` | Read, replace, partially update, and delete a task |
 | POST | `/auth/token` | Authenticate with email/password and receive a short-lived bearer token |
+| GET | `/auth/me` | Return the authenticated user's profile |
 | POST | `/users` | Register an employee (password is hashed; role cannot be selected) |
 | GET | `/users/{user_id}` | Read own profile; agents may read any profile |
 | GET, POST | `/tickets` | List own tickets/create own ticket as employee; agents can access all/assign owner |
 | GET, PUT, PATCH, DELETE | `/tickets/{ticket_id}` | Access own ticket as employee; agents can access all |
 | GET, POST | `/tickets/{ticket_id}/comments` | Access comments only when authorized for the ticket |
+| GET | `/tickets/summary` | Counts for visible tickets by status and overdue state |
 
 Errors use a compact Problem Details response with `type`, `title`, `status`, `detail`, and `instance`. SQL statements are constructed through SQLAlchemy ORM expressions and bound parameters, rather than string concatenation.
 
