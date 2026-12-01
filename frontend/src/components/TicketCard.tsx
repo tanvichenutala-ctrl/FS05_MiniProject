@@ -14,6 +14,7 @@ export function TicketCard({ ticket, onOpen }: Props) {
           <span className={`badge badge--${ticket.status}`}>{ticket.status.replace("_", " ")}</span>
         </span>
         <span className="ticket-card__title">{ticket.title}</span>
+        <span className="ticket-category">{ticket.category}</span>
         <span className="ticket-card__description">{ticket.description}</span>
         <span className="ticket-card__footer">
           <span className={`priority priority--${ticket.priority}`}>{ticket.priority}</span>

@@ -1,0 +1,22 @@
+[
+  {"id":"FS06-01","title":"Laptop will not power on","description":"My work laptop will not start even after charging.","expected_category":"hardware"},
+  {"id":"FS06-02","title":"Cracked monitor stand","description":"The monitor stand is loose but the display works.","expected_category":"hardware"},
+  {"id":"FS06-03","title":"Password reset","description":"I need help resetting my account password.","expected_category":"access"},
+  {"id":"FS06-04","title":"Locked out of account","description":"I am unable to sign in and cannot work until access is restored.","expected_category":"access"},
+  {"id":"FS06-05","title":"VPN cannot connect","description":"The VPN connection fails from home.","expected_category":"network"},
+  {"id":"FS06-06","title":"Office internet outage","description":"All users are offline; business is stopped. This is urgent.","expected_category":"network"},
+  {"id":"FS06-07","title":"Install spreadsheet app","description":"Please install the approved spreadsheet software.","expected_category":"software"},
+  {"id":"FS06-08","title":"Desktop app crashes","description":"The application is not working after the latest update.","expected_category":"software"},
+  {"id":"FS06-09","title":"Create shared mailbox","description":"Please create a shared team mailbox for the project.","expected_category":"account"},
+  {"id":"FS06-10","title":"Update profile display name","description":"A minor change to the account profile can be done when convenient.","expected_category":"account"},
+  {"id":"FS06-11","title":"Shared folder permission","description":"I need access permission to the team folder.","expected_category":"access"},
+  {"id":"FS06-12","title":"Printer paper jam","description":"The printer is jammed and not working for my team.","expected_category":"hardware"},
+  {"id":"FS06-13","title":"Broken keyboard","description":"Several keys on my laptop keyboard do not respond.","expected_category":"hardware"},
+  {"id":"FS06-14","title":"Browser update","description":"Please install the latest approved browser version.","expected_category":"software"},
+  {"id":"FS06-15","title":"Wi-Fi down for all users","description":"The office Wi-Fi and internet are down for all users; business stopped.","expected_category":"network"},
+  {"id":"FS06-16","title":"Monitor flicker","description":"The external monitor flickers occasionally but work can continue.","expected_category":"hardware"},
+  {"id":"FS06-17","title":"New employee account","description":"A new starter needs an account profile created next week.","expected_category":"account"},
+  {"id":"FS06-18","title":"Calendar access","description":"Please grant permission to the shared calendar.","expected_category":"access"},
+  {"id":"FS06-19","title":"Software license issue","description":"The design application says its license is unavailable.","expected_category":"software"},
+  {"id":"FS06-20","title":"Mouse replacement","description":"My mouse is broken and I need a replacement peripheral.","expected_category":"hardware"}
+]
