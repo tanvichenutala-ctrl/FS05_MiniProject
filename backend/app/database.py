@@ -22,8 +22,14 @@ def _async_url(url: str) -> str:
     return url
 
 
+def sync_database_url(url: str) -> str:
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return url
+
+
 def make_engine(url: str | None = None):
-    actual_url = url or database_url()
+    actual_url = sync_database_url(url or database_url())
     kwargs = {"check_same_thread": False} if actual_url.startswith("sqlite") else {}
     if actual_url in {"sqlite://", "sqlite:///:memory:"}:
         return create_engine(actual_url, connect_args=kwargs, poolclass=StaticPool, pool_pre_ping=True)

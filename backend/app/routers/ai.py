@@ -4,17 +4,26 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from opentelemetry import trace
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import PROMPT_VERSION, generate_triage, stream_chat
 from app.database import get_async_session
 from app.dependencies import get_current_user
 from app.models import AITriageLog, Ticket, User
-from app.schemas import ChatRequest, SimilarTicketsRead, TriageDecision, TriageDecisionRead, TriageRequest, TriageResult
+from app.observability import record_ai_usage
+from app.schemas import (
+    ChatRequest,
+    SimilarTicketsRead,
+    TriageDecision,
+    TriageDecisionRead,
+    TriageRequest,
+    TriageResult,
+)
 from app.vector_store import search_similar_tickets
 
-
 router = APIRouter(prefix="/ai", tags=["AI training"])
+tracer = trace.get_tracer("seanergy.ticket.ai")
 
 
 @router.post("/triage", response_model=TriageResult)
@@ -24,7 +33,18 @@ async def ai_triage(
     session: AsyncSession = Depends(get_async_session),
 ):
     """Suggest ticket fields; defaults to local mock mode until configured with a provider key."""
-    outcome = await asyncio.to_thread(generate_triage, payload.title, payload.description)
+    with tracer.start_as_current_span("ai.triage") as span:
+        outcome = await asyncio.to_thread(generate_triage, payload.title, payload.description)
+        record_ai_usage(outcome.provider, outcome.model, outcome.input_tokens, outcome.output_tokens)
+        span.set_attribute("ai.provider", outcome.provider)
+        span.set_attribute("ai.mode", outcome.mode)
+        if outcome.model:
+            span.set_attribute("ai.model", outcome.model)
+        if outcome.input_tokens is not None:
+            span.set_attribute("ai.input_tokens", outcome.input_tokens)
+        if outcome.output_tokens is not None:
+            span.set_attribute("ai.output_tokens", outcome.output_tokens)
+        span.set_attribute("ai.latency_ms", outcome.latency_ms)
     log_entry = AITriageLog(
         user_id=current_user.id,
         provider=outcome.provider,

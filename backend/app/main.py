@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import time
 from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
@@ -11,11 +13,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from jwt.exceptions import InvalidTokenError
+from sqlalchemy import text
+
+from app.observability import api_request_errors, api_request_latency, api_requests_total, configure_tracing, metrics_response
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from app import config as _config  # Load backend/.env before reading security/provider settings.
 from app.agent import run_mock_ticket_agent
 from app.agent_tools import get_ticket as agent_get_ticket, record_tool_call, search_tickets as agent_search_tickets
-from app.database import get_session
+from app.database import SessionLocal, get_session
 from app.dependencies import get_current_user
 from app.routers import ai as ai_router, auth as auth_router, tasks as tasks_router
 from app.models import AITriageLog, AgentPendingAction, AgentToolCallLog, Comment, Task, Ticket, User
@@ -23,7 +29,13 @@ from app.schemas import AgentActionDecisionRead, AgentPendingActionCreate, Agent
 from app.security import create_access_token, hash_password, verify_password, decode_access_token
 from app.sla import calculate_sla_due_at
 
+configure_tracing()
 app = FastAPI(title="Seanergy Ticket API", version="1.1.0", description="Training API for ticket workflows, SLA tracking, and optional AI-assisted triage.")
+REQUEST_LOGGER = logging.getLogger("seanergy.http")
+REQUEST_LOGGER.setLevel(logging.INFO)
+REQUEST_LOGGER.addHandler(logging.StreamHandler())
+REQUEST_LOGGER.propagate = False
+FastAPIInstrumentor.instrument_app(app, excluded_urls="health,metrics")
 app.include_router(tasks_router.router)
 app.include_router(auth_router.router)
 app.include_router(ai_router.router)
@@ -74,8 +86,45 @@ def authorized_ticket(ticket_id: int, user: User, session: Session) -> Ticket:
 
 
 @app.get("/health", tags=["health"])
-def health():
-    return {"status": "ok"}
+def health(session: Session = Depends(get_session)):
+    try:
+        session.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(status_code=503, content={"status": "unavailable", "database": "unavailable"})
+    return {"status": "ok", "database": "ok"}
+
+
+@app.middleware("http")
+async def collect_request_metrics(request: Request, call_next):
+    if request.url.path == "/metrics":
+        return await call_next(request)
+    started = time.perf_counter()
+    method = request.method
+    route_label = request.url.path
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        route = getattr(request.scope.get("route"), "path", route_label)
+        elapsed = time.perf_counter() - started
+        api_requests_total.labels(method=method, route=route, status=str(status_code)).inc()
+        api_request_latency.labels(method=method, route=route).observe(elapsed)
+        if status_code >= 400:
+            api_request_errors.labels(method=method, route=route, status=str(status_code)).inc()
+        REQUEST_LOGGER.info(json.dumps({
+            "event": "http_request",
+            "method": method,
+            "route": route,
+            "status": status_code,
+            "duration_ms": round(elapsed * 1000, 2),
+        }, separators=(",", ":")))
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return metrics_response()
 
 
 def _agent_log_response(entry: AgentToolCallLog) -> AgentToolCallRead:

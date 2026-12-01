@@ -102,6 +102,10 @@ The `/tasks`, `/auth/*`, `/users`, and `/ai/*` endpoints are organized into `bac
 
 From `backend/`, run `python -m scripts.evaluate_fs09_similarity` to create a ten-query CSV shortlist, then manually judge each result; the automated expected-ID match does not replace human relevance scoring. Run `python -m scripts.profile_fs09_similarity` for a cold-index vs warm p95 report. The verified mock run recorded 32.52 ms for the first request/index build and warm p95 37.20 ms (<1,500 ms target). Exact local values vary. Follow `docs/specs/005-fs09-debug-performance/README.md` to capture the browser/Python debugger evidence and prepare the five-minute demo. Interactive debugger screenshots, manual relevance scores, PR review, and LMS score must be completed by the learner/reviewer.
 
+## FS10 CI, containers, and observability
+
+FS10 adds `.github/workflows/ci.yml`, multi-stage backend/frontend Dockerfiles, and a Compose stack with PostgreSQL, API, web, Prometheus, Grafana, OpenTelemetry Collector, and Jaeger. The API exposes database-aware `/health` and Prometheus `/metrics`, emits JSON request logs, and traces AI triage without recording prompts or ticket text. Cost metrics use only explicitly configured rates. See `docs/specs/006-fs10-cicd-deploy-observability/README.md` for PowerShell setup, local secret handling, startup/restart/log commands, screenshots, and the lab write-up. Docker was not installed here, so Compose and image runtime evidence must be captured on a machine with Docker Desktop.
+
 ## FS08 automated tests and safe refactor
 
 The FS08 Day 16 work is tracked in `docs/specs/004-fs08-testing/`. Verified here: 50 backend tests passed at 81.96% coverage; 8 frontend tests passed and the production build succeeded. The three Playwright flows each printed a pass across three repetitions, though the local runner did not return its final summary. Complete the cross-functional pairing activity with a QA-track partner. See the FS08 guide for commands and evidence limitations.

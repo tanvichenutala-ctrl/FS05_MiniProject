@@ -20,6 +20,7 @@ FastAPI
   ├─ app/security.py: Argon2 password hashing and JWT validation
   ├─ app/sla.py: UTC due-date calculation and overdue predicate
   ├─ app/vector_store.py: masked mock/Gemini embeddings and SQLite/optional Chroma similarity search
+  ├─ app/observability.py: Prometheus HTTP/AI metrics and optional OTLP tracing
   ├─ app/models.py + SQLite: users, tickets, comments, SLA deadline
   ├─ ai_triage_logs: provider/mode, prompt version, usage/latency, fallback and user decision (no raw input)
   └─ Alembic: schema revisions
@@ -39,6 +40,10 @@ FastAPI
 - `backend/data/fs09_resolved_tickets.json` and `backend/data/fs09_eval_queries.json` contain synthetic FS09 corpus and evaluation queries.
 - `backend/scripts/evaluate_fs09_similarity.py` creates the ten-query result CSV; `profile_fs09_similarity.py` measures local warm p95.
 - `docs/specs/005-fs09-debug-performance/` contains FS09 acceptance criteria, plan, task mapping, debug steps, and evidence checklist.
+- `.github/workflows/ci.yml` runs backend/frontend checks and builds both container images on pull requests.
+- `docker-compose.yml` defines PostgreSQL, API, web, Prometheus, Grafana, OpenTelemetry Collector, and Jaeger.
+- `observability/` contains Prometheus scraping, OTEL Collector routing, and provisioned Grafana dashboards.
+- `docs/specs/006-fs10-cicd-deploy-observability/` contains the FS10 criteria, runbook, and evidence guide.
 
 ## Authentication and authorization
 - The browser submits email/password to `POST /auth/token` and holds the bearer token in React memory.
