@@ -86,6 +86,20 @@ The AI feature defaults to `AI_PROVIDER=mock`; it works locally without an API a
 
 From this folder, run `python -m scripts.evaluate_triage` for the 20 synthetic examples. It writes a local report under `evaluation/` (ignored by Git). Do not count mock/fallback rows as live provider accuracy evidence. See `../docs/specs/002-fs06-ai-triage/spec.md` and `../docs/specs/002-fs06-ai-triage/tasks.md` for requirements and traceability.
 
+## FS07 ticket tools, mock agent, and MCP
+
+FS07 uses a deterministic local mock agent by default; it makes no model API calls and needs no provider key. Apply migration `0006_fs07_agent_tools` using `python -m alembic upgrade head`. Authenticated endpoints include:
+
+- `POST /agent/ask` — bounded mock agent using `search_tickets` and `get_ticket` (maximum four tool steps).
+- `GET /agent/tools/search_tickets?query=...` and `GET /agent/tools/tickets/{ticket_id}` — scoped read tools for MCP.
+- `POST /agent/actions` — create a pending comment proposal; does not write a ticket comment.
+- `POST /agent/actions/{action_id}/approve` and `/reject` — separate user decision. Only approval creates the comment.
+- `GET /agent/tool-logs` — authenticated caller's minimized, PII-masked tool trace.
+
+Employees are restricted to their own tickets and agents may access all tickets. The MCP server does not expose an approval tool. See `../mcp-server/README.md` for TypeScript SDK and MCP Inspector setup, including how to provide a short-lived bearer token without committing it. Eight synthetic scenarios are in `data/fs07_agent_scenarios.json`; backend tests cover visibility, approval, rejection, injection text, and logs.
+
+The mock agent exercises application-level orchestration and permission checks. It does not establish live LLM tool-selection accuracy or demonstrate the OpenAI/Claude Agent SDK activity; those require a configured provider and an implementation using that SDK.
+
 ## Run the tests
 
 ```powershell
@@ -141,6 +155,7 @@ See [FS04_THREATS.md](FS04_THREATS.md) for the five-threat list to review and co
 | POST | `/ai/triage` | Authenticated schema-validated triage suggestion and metrics |
 | POST | `/ai/triage/{suggestion_id}/decision` | Record accepted/overridden suggestion for an authorized ticket |
 | POST | `/ai/chat/stream` | Authenticated streaming assistant response (SSE) |
+| POST | `/ai/similar-tickets/{ticket_id}` | Return up to three scored synthetic resolved-ticket suggestions for an authorized ticket |
 
 Errors use a compact Problem Details response with `type`, `title`, `status`, `detail`, and `instance`. SQL statements are constructed through SQLAlchemy ORM expressions and bound parameters, rather than string concatenation.
 
@@ -152,3 +167,27 @@ Errors use a compact Problem Details response with `type`, `title`, `status`, `d
 - Existing FS02 user rows have no password hash after migration and require explicit credential provisioning before login.
 - Pydantic email validation is included for new user registrations; use reserved synthetic addresses such as `learner@example.com`. Legacy `.test` seed rows remain readable and can be provisioned by the seed script.
 - Run destructive migration experiments only against a disposable local database.
+
+## FS08 Day 16 — automated tests and safe refactoring
+
+The test client uses an isolated in-memory SQLite database for each pytest test. External model requests are mocked so the suite is deterministic and needs no provider key. `pytest-cov` is included for coverage measurement:
+
+```powershell
+python -m pytest -v --cov=app --cov-report=term-missing --cov-report=html --cov-fail-under=80
+```
+
+The FS08 Playwright file `e2e/fs08-ticket-flows.spec.ts` contains three synthetic employee flows. Run the backend against a disposable migrated database, then run from `frontend/`:
+
+```powershell
+$env:E2E_API_BASE_URL = "http://127.0.0.1:8000"
+npm run test:e2e -- --grep "E2E flow" --repeat-each=3
+```
+
+The verified suite result is 50 passed with 81.96% coverage. See `../docs/specs/004-fs08-testing/README.md` for activity mapping, the Playwright runner caveat, QA pairing requirement, and evidence limits.
+
+## FS09 Day 17 — async route modules and similar ticket search
+
+`app/routers/tasks.py`, `app/routers/auth.py`, and `app/routers/ai.py` use async SQLAlchemy sessions while retaining existing route paths. The unrelated ticket and agent handlers in `app/main.py` remain in place and preserve their contract. The read-only similar-ticket route checks employee ownership or agent role before retrieval. Mock mode with the persistent local SQLite vector index is the default and needs no API key. For optional Gemini embeddings, set `FS09_EMBEDDING_PROVIDER=gemini` and `GEMINI_API_KEY` in the backend environment; the key is never sent to the browser. Chroma support is optional and requires a compatible Python/onnxruntime installation.
+
+From this folder, run `python -m scripts.evaluate_fs09_similarity` to generate the ten-query CSV, then manually judge relevance; expected-ID matching is only an automated shortlist. Run `python -m scripts.profile_fs09_similarity` to compare the first index-building request with 30 warm requests and write `evaluation/fs09_latency.json`. See `../docs/specs/005-fs09-debug-performance/README.md` for Chrome/VS Code debugger steps, screenshots, manual evaluation, and the demo checklist. The verified local profile recorded 32.52 ms for the cold request and warm p95 37.20 ms against the 1,500 ms target; machine and corpus affect timings.
+

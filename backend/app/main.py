@@ -1,11 +1,11 @@
 import json
+import os
 from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.responses import StreamingResponse
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,18 +13,27 @@ from fastapi.middleware.cors import CORSMiddleware
 from jwt.exceptions import InvalidTokenError
 
 from app import config as _config  # Load backend/.env before reading security/provider settings.
-from app.ai import PROMPT_VERSION, generate_triage, stream_chat
+from app.agent import run_mock_ticket_agent
+from app.agent_tools import get_ticket as agent_get_ticket, record_tool_call, search_tickets as agent_search_tickets
 from app.database import get_session
-from app.models import AITriageLog, Comment, Task, Ticket, User
-from app.schemas import ChatRequest, CommentCreate, CommentRead, Page, TaskCreate, TaskRead, TaskUpdate, TicketCreate, TicketRead, TicketSummary, TicketUpdate, TriageDecision, TriageDecisionRead, TriageRequest, TriageResult, UserCreate, UserRead
+from app.dependencies import get_current_user
+from app.routers import ai as ai_router, auth as auth_router, tasks as tasks_router
+from app.models import AITriageLog, AgentPendingAction, AgentToolCallLog, Comment, Task, Ticket, User
+from app.schemas import AgentActionDecisionRead, AgentPendingActionCreate, AgentPendingActionRead, AgentTicketDetail, AgentTicketSummary, AgentToolCallRead, AgentTurnRead, AgentTurnRequest, ChatRequest, CommentCreate, CommentRead, Page, TaskCreate, TaskRead, TaskUpdate, TicketCreate, TicketRead, TicketSummary, TicketUpdate, TriageDecision, TriageDecisionRead, TriageRequest, TriageResult, UserCreate, UserRead
 from app.security import create_access_token, hash_password, verify_password, decode_access_token
 from app.sla import calculate_sla_due_at
 
 app = FastAPI(title="Seanergy Ticket API", version="1.1.0", description="Training API for ticket workflows, SLA tracking, and optional AI-assisted triage.")
+app.include_router(tasks_router.router)
+app.include_router(auth_router.router)
+app.include_router(ai_router.router)
+
+cors_origins = {"http://localhost:5173", "http://127.0.0.1:5173", "http://127.0.0.1:59187"}
+cors_origins.update(origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip())
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://127.0.0.1:59187"],
+    allow_origins=sorted(cors_origins),
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
@@ -55,25 +64,6 @@ async def integrity_problem_handler(request: Request, exc: IntegrityError):
     return problem(409, "Conflict", "The request conflicts with existing data.", request.url.path)
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
-
-
-def get_current_user(token: str = Depends(oauth2_scheme), session: Session = Depends(get_session)) -> User:
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired authentication token.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        user_id = decode_access_token(token)
-    except InvalidTokenError:
-        raise unauthorized
-    user = session.get(User, user_id)
-    if user is None or not user.password_hash:
-        raise unauthorized
-    return user
-
-
 def authorized_ticket(ticket_id: int, user: User, session: Session) -> Ticket:
     ticket = session.get(Ticket, ticket_id)
     if ticket is None:
@@ -88,185 +78,146 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/ai/triage", response_model=TriageResult, tags=["AI training"])
-def ai_triage(payload: TriageRequest, current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
-    """Suggest ticket fields; defaults to local mock mode until configured with a provider key."""
-    outcome = generate_triage(payload.title, payload.description)
-    log_entry = AITriageLog(
-        user_id=current_user.id,
-        provider=outcome.provider,
-        model=outcome.model,
-        mode=outcome.mode,
-        prompt_version=PROMPT_VERSION,
-        suggested_category=outcome.suggestion.category,
-        suggested_priority=outcome.suggestion.priority,
-        suggested_reply=outcome.suggestion.suggested_reply,
-        input_tokens=outcome.input_tokens,
-        output_tokens=outcome.output_tokens,
-        latency_ms=outcome.latency_ms,
-        fallback_used=outcome.fallback_used,
-        fallback_reason=outcome.fallback_reason,
-        structured_output_valid=outcome.structured_output_valid,
-    )
-    session.add(log_entry)
-    session.commit()
-    session.refresh(log_entry)
-    return TriageResult(
-        suggestion_id=log_entry.id,
-        suggestion=outcome.suggestion,
-        provider=outcome.provider,
-        mode=outcome.mode,
-        model=outcome.model,
-        input_tokens=outcome.input_tokens,
-        output_tokens=outcome.output_tokens,
-        latency_ms=outcome.latency_ms,
-        fallback_used=outcome.fallback_used,
-        fallback_reason=outcome.fallback_reason,
-        structured_output_valid=outcome.structured_output_valid,
-        prompt_version=PROMPT_VERSION,
+def _agent_log_response(entry: AgentToolCallLog) -> AgentToolCallRead:
+    try:
+        arguments = json.loads(entry.arguments_json)
+    except (TypeError, json.JSONDecodeError):
+        arguments = {}
+    return AgentToolCallRead(
+        id=entry.id,
+        tool_name=entry.tool_name,
+        arguments=arguments,
+        result_summary=entry.result_summary,
+        outcome=entry.outcome,
+        approval_required=entry.approval_required,
+        created_at=entry.created_at,
     )
 
 
-@app.post("/ai/triage/{suggestion_id}/decision", response_model=TriageDecisionRead, tags=["AI training"])
-def record_triage_decision(
-    suggestion_id: int,
-    payload: TriageDecision,
+@app.post("/agent/ask", response_model=AgentTurnRead, tags=["FS07 agent"])
+def ask_ticket_agent(
+    payload: AgentTurnRequest,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    entry = session.get(AITriageLog, suggestion_id)
-    if entry is None:
-        raise HTTPException(status_code=404, detail="Triage suggestion not found.")
-    if entry.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot record a decision for this suggestion.")
-    # Only attach a decision to a ticket the caller is already authorized to use.
+    """Run the bounded, deterministic mock agent; no provider key or external call is used."""
+    result = run_mock_ticket_agent(payload.message, current_user, session)
+    session.commit()
+    for entry in result["tool_calls"]:
+        session.refresh(entry)
+    result["tool_calls"] = [_agent_log_response(entry) for entry in result["tool_calls"]]
+    return result
+
+
+@app.get("/agent/tools/search_tickets", response_model=list[AgentTicketSummary], tags=["FS07 agent"])
+def agent_search_tool(
+    query: str = Query(min_length=1, max_length=100),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    results = agent_search_tickets(query, current_user, session)
+    record_tool_call(session, current_user.id, "search_tickets", {"query": query[:100]}, f"Found {len(results)} visible ticket(s).")
+    session.commit()
+    return results
+
+
+@app.get("/agent/tools/tickets/{ticket_id}", response_model=AgentTicketDetail, tags=["FS07 agent"])
+def agent_ticket_detail_tool(
+    ticket_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    detail = agent_get_ticket(ticket_id, current_user, session)
+    record_tool_call(session, current_user.id, "get_ticket", {"ticket_id": ticket_id}, "Ticket detail retrieved.")
+    session.commit()
+    return detail
+
+
+@app.get("/agent/tool-logs", response_model=list[AgentToolCallRead], tags=["FS07 agent"])
+def list_agent_tool_logs(current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    entries = session.scalars(
+        select(AgentToolCallLog).where(AgentToolCallLog.user_id == current_user.id)
+        .order_by(AgentToolCallLog.id.desc()).limit(100)
+    ).all()
+    return [_agent_log_response(entry) for entry in reversed(entries)]
+
+
+@app.post("/agent/actions", response_model=AgentPendingActionRead, status_code=status.HTTP_201_CREATED, tags=["FS07 agent"])
+def propose_agent_comment(
+    payload: AgentPendingActionCreate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
     authorized_ticket(payload.ticket_id, current_user, session)
-    if entry.decision is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A decision was already recorded for this suggestion.")
-    is_accepted = (
-        payload.category == entry.suggested_category
-        and payload.priority == entry.suggested_priority
-        and payload.suggested_reply == entry.suggested_reply
+    action = AgentPendingAction(user_id=current_user.id, ticket_id=payload.ticket_id, body=payload.body, status="pending")
+    session.add(action)
+    session.flush()
+    record_tool_call(
+        session,
+        current_user.id,
+        "add_comment",
+        {"ticket_id": payload.ticket_id, "body_length": len(payload.body)},
+        f"Comment proposal {action.id} is awaiting human approval; no comment was posted.",
+        outcome="pending_approval",
+        approval_required=True,
     )
-    entry.ticket_id = payload.ticket_id
-    entry.decision = "accepted" if is_accepted else "overridden"
-    entry.final_category = payload.category
-    entry.final_priority = payload.priority
-    entry.reply_edited = payload.suggested_reply != entry.suggested_reply
     session.commit()
-    return TriageDecisionRead(suggestion_id=entry.id, decision=entry.decision)
+    session.refresh(action)
+    return action
 
 
-@app.post("/ai/chat/stream", tags=["AI training"])
-async def ai_chat_stream(payload: ChatRequest, current_user: User = Depends(get_current_user)):
-    """Stream a short service-desk response as server-sent events."""
-    async def event_stream():
-        async for text in stream_chat(payload.message):
-            yield f"data: {json.dumps({'delta': text}, ensure_ascii=False)}\n\n"
-        yield "data: [DONE]\n\n"
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+@app.get("/agent/actions/pending", response_model=list[AgentPendingActionRead], tags=["FS07 agent"])
+def list_pending_agent_actions(current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    return session.scalars(
+        select(AgentPendingAction)
+        .where(AgentPendingAction.user_id == current_user.id, AgentPendingAction.status == "pending")
+        .order_by(AgentPendingAction.id)
+    ).all()
 
 
-@app.post("/auth/token", tags=["authentication"])
-def login(form: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(get_session)):
-    user = session.scalar(select(User).where(func.lower(User.email) == form.username.lower()))
-    if user is None or not user.password_hash or not verify_password(form.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    return {"access_token": create_access_token(user.id), "token_type": "bearer"}
-
-
-@app.get("/auth/me", response_model=UserRead, tags=["authentication"])
-def read_current_user(current_user: User = Depends(get_current_user)):
-    return current_user
-
-
-@app.post("/users", response_model=UserRead, status_code=status.HTTP_201_CREATED, tags=["users"])
-def create_user(payload: UserCreate, session: Session = Depends(get_session)):
-    # Public registration always creates an employee; it cannot self-assign agent privileges.
-    user = User(name=payload.name, email=str(payload.email).lower(), password_hash=hash_password(payload.password), role="employee")
-    session.add(user)
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail="A user with this email already exists.")
-    session.refresh(user)
-    return user
-
-
-@app.get("/users/{user_id}", response_model=UserRead, tags=["users"])
-def get_user(user_id: int, current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
-    if current_user.role != "agent" and current_user.id != user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot access this user.")
-    user = session.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found.")
-    return user
-
-
-@app.post("/tasks", response_model=TaskRead, status_code=status.HTTP_201_CREATED, tags=["tasks"])
-def create_task(payload: TaskCreate, session: Session = Depends(get_session)):
-    task = Task(**payload.model_dump())
-    session.add(task)
+@app.post("/agent/actions/{action_id}/approve", response_model=AgentActionDecisionRead, tags=["FS07 agent"])
+def approve_agent_action(
+    action_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    action = session.get(AgentPendingAction, action_id)
+    if action is None:
+        raise HTTPException(status_code=404, detail="Pending action not found.")
+    if action.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot approve this action.")
+    if action.status != "pending":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This action is no longer pending.")
+    authorized_ticket(action.ticket_id, current_user, session)
+    comment = Comment(ticket_id=action.ticket_id, body=action.body)
+    session.add(comment)
+    action.status = "approved"
+    action.decided_at = datetime.now(UTC)
+    session.flush()
+    record_tool_call(session, current_user.id, "approve_comment", {"action_id": action.id, "ticket_id": action.ticket_id}, "Human-approved comment was posted.")
     session.commit()
-    session.refresh(task)
-    return task
+    return AgentActionDecisionRead(action_id=action.id, status="approved", comment_id=comment.id)
 
 
-@app.get("/tasks", response_model=list[TaskRead], tags=["tasks"])
-def list_tasks(limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0), session: Session = Depends(get_session)):
-    return session.scalars(select(Task).order_by(Task.id).limit(limit).offset(offset)).all()
-
-
-@app.get("/tasks/{task_id}", response_model=TaskRead, tags=["tasks"])
-def get_task(task_id: int, session: Session = Depends(get_session)):
-    task = session.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Task not found.")
-    return task
-
-
-@app.put("/tasks/{task_id}", response_model=TaskRead, tags=["tasks"])
-def replace_task(task_id: int, payload: TaskCreate, session: Session = Depends(get_session)):
-    task = session.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Task not found.")
-    for key, value in payload.model_dump().items():
-        setattr(task, key, value)
+@app.post("/agent/actions/{action_id}/reject", response_model=AgentActionDecisionRead, tags=["FS07 agent"])
+def reject_agent_action(
+    action_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    action = session.get(AgentPendingAction, action_id)
+    if action is None:
+        raise HTTPException(status_code=404, detail="Pending action not found.")
+    if action.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot reject this action.")
+    if action.status != "pending":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This action is no longer pending.")
+    authorized_ticket(action.ticket_id, current_user, session)
+    action.status = "rejected"
+    action.decided_at = datetime.now(UTC)
+    record_tool_call(session, current_user.id, "reject_comment", {"action_id": action.id, "ticket_id": action.ticket_id}, "Human rejected the comment proposal.")
     session.commit()
-    session.refresh(task)
-    return task
-
-
-@app.patch("/tasks/{task_id}", response_model=TaskRead, tags=["tasks"])
-def patch_task(task_id: int, payload: TaskUpdate, session: Session = Depends(get_session)):
-    task = session.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Task not found.")
-    for key, value in payload.model_dump(exclude_unset=True).items():
-        setattr(task, key, value)
-    session.commit()
-    session.refresh(task)
-    return task
-
-
-@app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["tasks"])
-def delete_task(task_id: int, session: Session = Depends(get_session)):
-    task = session.get(Task, task_id)
-    if task is None:
-        raise HTTPException(status_code=404, detail="Task not found.")
-    session.delete(task)
-    session.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return AgentActionDecisionRead(action_id=action.id, status="rejected")
 
 
 @app.post("/tickets", response_model=TicketRead, status_code=status.HTTP_201_CREATED, tags=["tickets"])
@@ -388,3 +339,4 @@ def add_comment(ticket_id: int, payload: CommentCreate, current_user: User = Dep
 def list_comments(ticket_id: int, current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
     authorized_ticket(ticket_id, current_user, session)
     return session.scalars(select(Comment).where(Comment.ticket_id == ticket_id).order_by(Comment.id)).all()
+

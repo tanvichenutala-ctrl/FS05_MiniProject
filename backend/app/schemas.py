@@ -1,7 +1,7 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class TaskCreate(BaseModel):
@@ -159,3 +159,92 @@ class TriageDecisionRead(BaseModel):
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str = Field(min_length=1, max_length=4000)
+
+
+class SimilarTicketSuggestion(BaseModel):
+    id: str
+    title: str
+    resolution: str
+    score: float = Field(ge=0, le=1)
+
+
+class SimilarTicketsRead(BaseModel):
+    ticket_id: int
+    embedding_provider: Literal["mock", "gemini"]
+    latency_ms: int = Field(ge=0)
+    items: list[SimilarTicketSuggestion] = Field(max_length=3)
+
+class AgentTurnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=1000)
+
+
+class AgentToolCallRead(BaseModel):
+    id: int
+    tool_name: str
+    arguments: dict[str, Any]
+    result_summary: str
+    outcome: str
+    approval_required: bool
+    created_at: datetime
+
+
+class AgentTicketSummary(BaseModel):
+    id: int
+    title: str
+    status: str
+    category: str
+    priority: str
+    owner_id: int
+
+
+class AgentCommentPreview(BaseModel):
+    id: int
+    body: str
+    created_at: datetime
+
+
+class AgentTicketDetail(AgentTicketSummary):
+    description: str
+    comments: list[AgentCommentPreview]
+
+
+class AgentPendingActionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticket_id: int = Field(gt=0)
+    body: str = Field(min_length=1, max_length=800)
+
+    @field_validator("body")
+    @classmethod
+    def comment_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Comment must contain non-whitespace text.")
+        return value
+
+
+class AgentPendingActionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    ticket_id: int
+    body: str
+    status: Literal["pending", "approved", "rejected"]
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class AgentActionDecisionRead(BaseModel):
+    action_id: int
+    status: Literal["approved", "rejected"]
+    comment_id: int | None = None
+
+
+class AgentTurnRead(BaseModel):
+    answer: str
+    mode: Literal["mock"]
+    steps: int
+    max_steps: int
+    tool_calls: list[AgentToolCallRead]
+
+
+

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getTicketSummary, listTickets } from "./api/client";
 import { CreateTicketForm } from "./components/CreateTicketForm";
 import { AIChatPanel } from "./components/AIChatPanel";
+import { TicketAgentPanel } from "./components/TicketAgentPanel";
 import { LoginForm } from "./components/LoginForm";
 import { TicketCard } from "./components/TicketCard";
 import { TicketDetail } from "./components/TicketDetail";
@@ -47,7 +48,7 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="topbar"><a className="brand" href="#main" aria-label="Service desk home"><span className="brand-mark" aria-hidden="true">S</span><span>Seanergy <strong>Service Desk</strong></span></a><div className="user-session"><span>{user.name} · {user.role}</span><button className="button button--quiet" type="button" onClick={() => { setToken(""); setUser(null); setPage(null); setSummary(null); setSelectedId(null); }}>Sign out</button></div></header>
-      <section className="hero" id="main"><div className="hero-copy"><p className="eyebrow eyebrow--light">FULL STACK · DAY 12 + 14</p><h1>Every request, on time.</h1><p>Track service requests, see SLA deadlines, and focus on tickets that need attention.</p></div><div className="hero-orbit" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div></section>
+      <section className="hero" id="main"><div className="hero-copy"><p className="eyebrow eyebrow--light">FULL STACK · DAY 12 + 14 + 15</p><h1>Every request, on time.</h1><p>Track service requests, see SLA deadlines, and focus on tickets that need attention.</p></div><div className="hero-orbit" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div></section>
       <div className="content-grid">
         <div className="main-column">
           <section className="summary-grid" aria-label="Ticket summary" aria-live="polite">
@@ -66,10 +67,11 @@ export default function App() {
         <aside className="side-column" aria-label="Ticket details">
           {selectedId !== null ? <TicketDetail token={token} ticketId={selectedId} canChangePriority={user.role === "agent"} onClose={() => setSelectedId(null)} onChanged={refreshTickets} /> : <section className="panel hint-panel"><p className="eyebrow">SLA policy</p><h2>Clear response targets.</h2><ol><li><span>URGENT</span><p>4 elapsed hours</p></li><li><span>HIGH</span><p>1 business day</p></li><li><span>NORMAL</span><p>3 business days</p></li><li><span>LOW</span><p>5 business days</p></li></ol><p className="hint-foot">Business days skip weekends. Deadlines are stored in UTC.</p></section>}
           <AIChatPanel token={token} />
+          <TicketAgentPanel token={token} />
           <div className="rubric-note"><span className="rubric-check" aria-hidden="true">✓</span><p><strong>Signed in as {user.role}</strong><br />Your ticket access is checked by the API.</p></div>
         </aside>
       </div>
-      <footer className="footer"><span>React · TypeScript · FastAPI · SLA tracking · AI triage</span></footer>
+      <footer className="footer"><span>React · TypeScript · FastAPI · SLA tracking · AI triage · MCP ticket tools</span></footer>
     </main>
   );
 }

@@ -82,3 +82,32 @@ class AITriageLog(Base):
     final_priority: Mapped[str | None] = mapped_column(String(20), nullable=True)
     reply_edited: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AgentPendingAction(Base):
+    """A proposed agent write that cannot execute until its owner approves it."""
+
+    __tablename__ = "agent_pending_actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, index=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", server_default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentToolCallLog(Base):
+    """Trace record for a tool call; arguments are minimized and PII-masked."""
+
+    __tablename__ = "agent_tool_call_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    tool_name: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    arguments_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    result_summary: Mapped[str] = mapped_column(String(240), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(30), nullable=False, default="success")
+    approval_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=func.false())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

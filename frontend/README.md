@@ -32,3 +32,19 @@ npm run test:e2e
 ```
 
 The Playwright scenario creates a synthetic employee, ticket, and comment in the configured API database. It launches a separate Vite process on port 59187. See the root README for exact setup and [../docs/VERIFICATION.md](../docs/VERIFICATION.md) for observed results.
+
+## FS08 Playwright flows
+
+Three FS08 flows are in `e2e/fs08-ticket-flows.spec.ts`. With FastAPI running against a disposable migrated database, run:
+
+```powershell
+$env:E2E_API_BASE_URL = "http://127.0.0.1:8000"
+$env:E2E_WEB_PORT = "59187"
+$env:PLAYWRIGHT_BROWSERS_PATH = "$PWD\.playwright-browsers"
+npm run test:e2e -- --grep "E2E flow"
+npm run test:e2e -- --grep "E2E flow" --repeat-each=3 --workers=1
+```
+
+The repeated run executes each of the three flows three times. The API CORS allowlist must include `http://127.0.0.1:59187`; use backend `CORS_ALLOWED_ORIGINS` when you choose another Vite port. See `../docs/specs/004-fs08-testing/README.md` for test-data and evidence details.
+
+

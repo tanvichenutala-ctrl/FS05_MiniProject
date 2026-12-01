@@ -13,8 +13,10 @@ function responseFor(url: string) {
   if (url.endsWith("/auth/token")) return jsonResponse({ access_token: "test-token", token_type: "bearer" });
   if (url.endsWith("/auth/me")) return jsonResponse(user);
   if (url.endsWith("/tickets/summary")) return jsonResponse(summary);
+  if (url.endsWith("/agent/actions/pending")) return jsonResponse([]);
   if (url.includes("/tickets?")) return jsonResponse({ items: [ticket], total: 1, limit: 50, offset: 0 });
   if (url.endsWith("/tickets/7/comments")) return jsonResponse([]);
+  if (url.endsWith("/ai/similar-tickets/7")) return jsonResponse({ ticket_id: 7, embedding_provider: "mock", latency_ms: 3, items: [{ id: "KB-001", title: "Laptop display flickers", resolution: "Updated the display driver.", score: 0.912 }] });
   if (url.endsWith("/tickets/7")) return jsonResponse(ticket);
   return jsonResponse({});
 }
@@ -92,6 +94,8 @@ describe("FS05 SLA ticket frontend", () => {
     const actor = await signIn();
     await actor.click(await screen.findByRole("button", { name: "Open ticket Laptop repair" }));
     expect(await screen.findByText(/SLA due/)).toBeInTheDocument();
+    expect(await screen.findByText("Similar resolved tickets")).toBeInTheDocument();
+    expect(await screen.findByText("Score 0.912")).toBeInTheDocument();
     await actor.type(screen.getByLabelText("Add a comment"), "Please check the display cable.");
     await actor.click(screen.getByRole("button", { name: "Add comment" }));
     expect(await screen.findByText("Please check the display cable.")).toBeInTheDocument();
@@ -138,4 +142,37 @@ describe("FS05 SLA ticket frontend", () => {
     await actor.click(screen.getByRole("button", { name: "Ask assistant" }));
     expect(await screen.findByText("Streamed answer")).toBeInTheDocument();
   });
+
+  it("uses ticket tools and requires a separate human approval to post a comment", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/agent/ask")) return jsonResponse({
+        answer: "Ticket #7 — Laptop repair: status in_progress, priority high, category hardware.",
+        mode: "mock", steps: 2, max_steps: 4,
+        tool_calls: [{ id: 1, tool_name: "search_tickets", arguments: { query: "laptop" }, result_summary: "Found 1 visible ticket(s).", outcome: "success", approval_required: false, created_at: "2026-11-30T10:00:00Z" }],
+      });
+      if (url.endsWith("/agent/actions") && init?.method === "POST") return jsonResponse({ id: 17, ticket_id: 7, body: "We will inspect the laptop tomorrow.", status: "pending", created_at: "2026-11-30T10:00:00Z", decided_at: null }, 201);
+      if (url.endsWith("/agent/actions/17/approve")) return jsonResponse({ action_id: 17, status: "approved", comment_id: 21 });
+      return responseFor(url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    const actor = await signIn();
+    await actor.type(screen.getByLabelText("Ask about your tickets"), "What is the status of my laptop ticket?");
+    await actor.click(screen.getByRole("button", { name: "Ask ticket assistant" }));
+    expect(await screen.findByText(/Ticket #7 — Laptop repair/)).toBeInTheDocument();
+    expect(await screen.findByText(/Mode: mock/)).toBeInTheDocument();
+
+    await actor.type(screen.getByLabelText("Ticket number"), "7");
+    await actor.type(screen.getByLabelText("Comment to review"), "We will inspect the laptop tomorrow.");
+    await actor.click(screen.getByRole("button", { name: "Create pending proposal" }));
+    expect(await screen.findByText(/has not been posted/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve and post" })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/tickets/7/comments"))).toBe(false);
+
+    await actor.click(screen.getByRole("button", { name: "Approve and post" }));
+    expect(await screen.findByText("Approved. The comment was posted.")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/agent/actions/17/approve"))).toBe(true);
+  });
 });
+

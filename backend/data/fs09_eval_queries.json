@@ -1,0 +1,12 @@
+[
+  {"query":"Office wireless drops and there is no internet access","relevant_id":"KB-004"},
+  {"query":"My laptop display flickers with lines across the screen","relevant_id":"KB-001"},
+  {"query":"The shared printer queue is stuck and nothing prints","relevant_id":"KB-002"},
+  {"query":"I cannot sign in because my password account is locked","relevant_id":"KB-005"},
+  {"query":"Outlook refuses new messages because email storage is full","relevant_id":"KB-006"},
+  {"query":"VPN keeps dropping my remote connection","relevant_id":"KB-003"},
+  {"query":"Need access to the office shared drive connection","relevant_id":"KB-013"},
+  {"query":"The company app installation fails due to permissions","relevant_id":"KB-007"},
+  {"query":"Meeting app does not see my headset microphone","relevant_id":"KB-015"},
+  {"query":"Laptop is too hot and fan is loud all the time","relevant_id":"KB-014"}
+]

@@ -1,12 +1,15 @@
-# Seanergy Full Stack Training Project (FS02–FS06)
+# Seanergy Full Stack Training Project (FS02–FS09)
 
-This repository combines the prior FS02 FastAPI backend and FS03 React frontend, adds FS05 priority-based SLA tracking, and now includes FS06 optional AI triage and streaming. The source folders on Desktop were left untouched. Use fictional data only.
+This repository combines the prior FS02 FastAPI backend and FS03 React frontend, adds FS05 priority-based SLA tracking, FS06 optional AI triage/streaming, FS07 ticket tools and MCP, FS08 test/refactor exercises, and FS09 debugging/performance work with similar resolved-ticket suggestions. The source folders on Desktop were left untouched. Use fictional data only.
 
 ## Repository map
 
 - `backend/` — FastAPI, authenticated ticket API, UTC SLA logic, optional OpenAI/Anthropic adapters, prompts, migrations, synthetic evaluation cases and tests.
 - `frontend/` — React + TypeScript UI, ticket triage controls, a streaming assistant, Vitest tests, and Playwright acceptance test.
+- `mcp-server/` — official TypeScript MCP server exposing authenticated ticket search/detail and approval-gated comment proposals.
 - `docs/specs/001-sla-tracking/` and `docs/specs/002-fs06-ai-triage/` — feature specifications, implementation plans, and traceability tasks.
+- `docs/specs/003-fs07-ticket-agent/` — FS07 spec, implementation plan, task mapping, safety design, and activity artifacts.
+- `docs/specs/005-fs09-debug-performance/` — FS09 spec, plan, task traceability, debugging guide, query evaluation, and demo evidence checklist.
 - `docs/architecture.md`, `docs/AI_USAGE.md`, `docs/VERIFICATION.md`, `docs/PR_DESCRIPTION.md` — project map and review evidence.
 
 ## Local setup (PowerShell)
@@ -84,3 +87,22 @@ Playwright starts its own Vite server on port 59187; it does not manage or modif
 See [docs/VERIFICATION.md](docs/VERIFICATION.md) for the commands run here and actual results. See [docs/specs/001-sla-tracking/spec.md](docs/specs/001-sla-tracking/spec.md) for accepted SLA behavior and the company evaluation targets.
 
 For FS06 setup, evaluation cases, evidence limits, and provider-key handling, see [docs/specs/002-fs06-ai-triage/spec.md](docs/specs/002-fs06-ai-triage/spec.md). Run the 20-case synthetic evaluation from `backend/` with `python -m scripts.evaluate_triage`; its CSV is ignored by Git. A mock or fallback report is useful for practice, but is not live-provider accuracy evidence.
+
+### FS07 ticket agent and MCP
+
+FS07 defaults to a deterministic mock agent and requires no LLM API key. Apply all schema migrations with `python -m alembic upgrade head`, start FastAPI and the React frontend, then use the Ticket assistant panel to ask about a synthetic ticket. The app logs tool calls and enforces employee/agent access on the server. Comment proposals remain pending until the signed-in user explicitly approves them. A ticket description is treated as untrusted text and cannot approve or trigger a write.
+
+The standalone TypeScript MCP server lives in `mcp-server/`. Install it with `npm install` from that folder and use the instructions in `mcp-server/README.md` to connect MCP Inspector with a short-lived local bearer token. The server exposes `search_tickets` and `get_ticket` as read-only tools; `add_comment` only creates a pending proposal. It has no approval tool.
+
+The mock agent demonstrates tool routing and safety without a provider key. It does not prove live model tool selection or satisfy the workbook's OpenAI/Claude Agent SDK activity. See `docs/specs/003-fs07-ticket-agent/spec.md` for acceptance criteria and limitations.
+
+## FS09 debugging, async routes, and knowledge-base search
+
+The `/tasks`, `/auth/*`, `/users`, and `/ai/*` endpoints are organized into `backend/app/routers/` and use async SQLAlchemy sessions. Existing ticket and agent routes retain their URLs and sync DB implementation. In ticket detail, the similar resolved-tickets panel calls `POST /ai/similar-tickets/{ticket_id}`; the API checks authentication and ticket ownership and returns up to three scored synthetic examples. Mock embeddings with persistent SQLite vectors are the no-key default. Gemini embeddings are optional. Chroma support is optional and not verified on the current Python 3.15 runtime because its `onnxruntime` dependency is unavailable for that Python version.
+
+From `backend/`, run `python -m scripts.evaluate_fs09_similarity` to create a ten-query CSV shortlist, then manually judge each result; the automated expected-ID match does not replace human relevance scoring. Run `python -m scripts.profile_fs09_similarity` for a cold-index vs warm p95 report. The verified mock run recorded 32.52 ms for the first request/index build and warm p95 37.20 ms (<1,500 ms target). Exact local values vary. Follow `docs/specs/005-fs09-debug-performance/README.md` to capture the browser/Python debugger evidence and prepare the five-minute demo. Interactive debugger screenshots, manual relevance scores, PR review, and LMS score must be completed by the learner/reviewer.
+
+## FS08 automated tests and safe refactor
+
+The FS08 Day 16 work is tracked in `docs/specs/004-fs08-testing/`. Verified here: 50 backend tests passed at 81.96% coverage; 8 frontend tests passed and the production build succeeded. The three Playwright flows each printed a pass across three repetitions, though the local runner did not return its final summary. Complete the cross-functional pairing activity with a QA-track partner. See the FS08 guide for commands and evidence limitations.
+

@@ -22,6 +22,7 @@
 **/test-results/
 **/.playwright-browsers/
 backend/evaluation/
+backend/data/fs09_chroma/
 
 # Editor and OS files
 .vscode/

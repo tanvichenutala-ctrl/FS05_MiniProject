@@ -1,0 +1,17 @@
+[
+  {"id":"KB-001","title":"Laptop display flickers after sign-in","problem":"The laptop screen flashes and shows horizontal lines after login.","resolution":"Updated the graphics driver and reseated the display cable."},
+  {"id":"KB-002","title":"Office printer will not print","problem":"Print jobs stay in the queue and the shared printer does not respond.","resolution":"Cleared the stuck queue, restarted the print spooler, and reconnected the printer."},
+  {"id":"KB-003","title":"VPN disconnects from remote network","problem":"The VPN connects briefly then drops and remote resources become unavailable.","resolution":"Updated the VPN client and reset the network adapter configuration."},
+  {"id":"KB-004","title":"Wireless network has no internet access","problem":"Wi-Fi shows connected but webpages and internal services cannot load.","resolution":"Renewed the network lease and corrected the saved wireless profile."},
+  {"id":"KB-005","title":"Employee locked out after password change","problem":"The account rejects the new password and repeated sign-in attempts lock the user out.","resolution":"Verified identity, reset the account credential, and cleared the lockout."},
+  {"id":"KB-006","title":"Email mailbox is full","problem":"New email cannot be received because the mailbox storage quota is exceeded.","resolution":"Archived large attachments and applied the mailbox retention policy."},
+  {"id":"KB-007","title":"Approved application install fails","problem":"The software installer exits with a permissions message on a managed laptop.","resolution":"Installed the approved package through the company software portal."},
+  {"id":"KB-008","title":"Browser closes while opening internal portal","problem":"The browser crashes when the employee opens the service portal.","resolution":"Cleared the browser profile cache and disabled an incompatible extension."},
+  {"id":"KB-009","title":"Keyboard keys repeat or do not respond","problem":"Several laptop keyboard keys stick or type repeatedly during normal use.","resolution":"Updated the keyboard driver and replaced the faulty keyboard."},
+  {"id":"KB-010","title":"Authenticator reset needed for account access","problem":"The employee changed phones and cannot complete the multi-factor sign-in prompt.","resolution":"Verified the employee and reset the registered authenticator device."},
+  {"id":"KB-011","title":"Computer takes too long to start","problem":"Startup is very slow and applications freeze after the desktop appears.","resolution":"Removed unnecessary startup applications and checked disk health."},
+  {"id":"KB-012","title":"Printer reports low toner after replacement","problem":"The shared printer still shows low toner and produces faint pages.","resolution":"Seated the cartridge correctly and ran the printer calibration routine."},
+  {"id":"KB-013","title":"Cannot open shared drive from office","problem":"The mapped drive is missing and shared folders report a connection error.","resolution":"Reconnected the office network path and refreshed the user's access token."},
+  {"id":"KB-014","title":"Laptop overheats and fan runs constantly","problem":"The laptop becomes hot and the fan is loud during routine work.","resolution":"Cleaned the air vents and updated the device firmware."},
+  {"id":"KB-015","title":"Video meeting microphone is not detected","problem":"The meeting app cannot find the headset microphone after an update.","resolution":"Selected the correct audio input and reinstalled the approved audio driver."}
+]
