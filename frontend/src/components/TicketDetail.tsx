@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createComment, getTicket, listComments, updateTicketPriority, updateTicketStatus } from "../api/client";
+import { createComment, getSimilarTickets, getTicket, listComments, updateTicketPriority, updateTicketStatus } from "../api/client";
 import type { Ticket, TicketComment, TicketStatus } from "../types";
 
 interface Props { token: string; ticketId: number; canChangePriority: boolean; onClose: () => void; onChanged: () => void; }
@@ -10,14 +10,22 @@ export function TicketDetail({ token, ticketId, canChangePriority, onClose, onCh
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [comment, setComment] = useState("");
+  const [similar, setSimilar] = useState<Awaited<ReturnType<typeof getSimilarTickets>> | null>(null);
+  const [similarLoading, setSimilarLoading] = useState(true);
+  const [similarError, setSimilarError] = useState("");
 
   useEffect(() => {
     let active = true;
     setLoading(true); setError("");
+    setSimilar(null); setSimilarLoading(true); setSimilarError("");
     Promise.all([getTicket(token, ticketId), listComments(token, ticketId)])
       .then(([data, entries]) => { if (active) { setTicket(data); setComments(entries); } })
       .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : "Could not load ticket details."); })
       .finally(() => { if (active) setLoading(false); });
+    getSimilarTickets(token, ticketId)
+      .then((result) => { if (active) setSimilar(result); })
+      .catch((err: unknown) => { if (active) setSimilarError(err instanceof Error ? err.message : "Could not load similar resolved tickets."); })
+      .finally(() => { if (active) setSimilarLoading(false); });
     return () => { active = false; };
   }, [token, ticketId]);
 
@@ -41,7 +49,14 @@ export function TicketDetail({ token, ticketId, canChangePriority, onClose, onCh
       {!loading && error && !ticket && <p className="error-state" role="alert">{error}</p>}
       {!loading && ticket && <>
         <h3 className="detail-title">{ticket.title}</h3><p>{ticket.description}</p>
-        <div className="detail-meta"><span className={`badge badge--${ticket.status}`}>{ticket.status.replace("_", " ")}</span><span className={`priority priority--${ticket.priority}`}>{ticket.priority} priority</span><span>Owner #{ticket.owner_id}</span><span className={ticket.is_overdue ? "sla sla--overdue" : "sla"} aria-live="polite">{ticket.is_overdue ? "Overdue" : `SLA due ${new Date(ticket.sla_due_at).toLocaleString()}`}</span></div>
+        <div className="detail-meta"><span className={`badge badge--${ticket.status}`}>{ticket.status.replace("_", " ")}</span><span className={`priority priority--${ticket.priority}`}>{ticket.priority} priority</span><span>Category: {ticket.category}</span><span>Owner #{ticket.owner_id}</span><span className={ticket.is_overdue ? "sla sla--overdue" : "sla"} aria-live="polite">{ticket.is_overdue ? "Overdue" : `SLA due ${new Date(ticket.sla_due_at).toLocaleString()}`}</span></div>
+        <section className="similar-panel" aria-labelledby="similar-title">
+          <div className="section-heading"><div><p className="eyebrow">Knowledge base</p><h3 id="similar-title">Similar resolved tickets</h3></div>{similar && <span className="similar-provider">{similar.embedding_provider} embeddings · {similar.latency_ms} ms</span>}</div>
+          {similarLoading && <p role="status">Searching resolved examples…</p>}
+          {!similarLoading && similarError && <p className="form-error" role="alert">{similarError}</p>}
+          {!similarLoading && similar && similar.items.length === 0 && <p className="muted">No similar resolved examples were found.</p>}
+          {!similarLoading && similar && similar.items.length > 0 && <ol className="similar-list">{similar.items.map((item) => <li key={item.id}><div><strong>{item.title}</strong><span className="similar-score">Score {item.score.toFixed(3)}</span></div><p>{item.resolution}</p></li>)}</ol>}
+        </section>
         <label htmlFor="ticket-status">Update status</label>
         <select id="ticket-status" value={ticket.status} onChange={(event) => changeStatus(event.target.value as TicketStatus)}>
           <option value="open">Open</option><option value="in_progress">In progress</option><option value="closed">Closed</option>
@@ -62,3 +77,5 @@ export function TicketDetail({ token, ticketId, canChangePriority, onClose, onCh
     </section>
   );
 }
+
+

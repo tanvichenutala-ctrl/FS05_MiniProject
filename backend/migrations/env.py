@@ -4,13 +4,13 @@ import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from app.database import Base
+from app.database import Base, sync_database_url
 from app import models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
-config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL", config.get_main_option("sqlalchemy.url")))
+config.set_main_option("sqlalchemy.url", sync_database_url(os.getenv("DATABASE_URL", config.get_main_option("sqlalchemy.url"))))
 target_metadata = Base.metadata
 
 
