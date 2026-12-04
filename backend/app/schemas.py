@@ -51,6 +51,7 @@ class TicketCreate(BaseModel):
     title: str = Field(min_length=1, max_length=180)
     description: str = Field(min_length=1)
     status: Literal["open", "in_progress", "closed"] = "open"
+    category: Literal["access", "account", "hardware", "network", "software", "other"] = "other"
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
     owner_id: int = Field(gt=0)
 
@@ -59,6 +60,7 @@ class TicketUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=180)
     description: str | None = Field(default=None, min_length=1)
     status: Literal["open", "in_progress", "closed"] | None = None
+    category: Literal["access", "account", "hardware", "network", "software", "other"] | None = None
     priority: Literal["low", "normal", "high", "urgent"] | None = None
 
     @model_validator(mode="after")
@@ -87,6 +89,7 @@ class TicketRead(BaseModel):
     title: str
     description: str
     status: str
+    category: str
     priority: str
     owner_id: int
     created_at: datetime
@@ -106,3 +109,53 @@ class Page(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+TicketCategory = Literal["access", "account", "hardware", "network", "software", "other"]
+
+
+class TriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=180)
+    description: str = Field(min_length=1, max_length=4000)
+
+
+class TriageSuggestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    category: TicketCategory
+    priority: Literal["low", "normal", "high", "urgent"]
+    suggested_reply: str = Field(min_length=1, max_length=800)
+
+
+class TriageResult(BaseModel):
+    suggestion_id: int
+    suggestion: TriageSuggestion
+    provider: str
+    mode: Literal["live", "mock", "fallback"]
+    model: str | None
+    input_tokens: int | None
+    output_tokens: int | None
+    latency_ms: int
+    fallback_used: bool
+    fallback_reason: str | None
+    structured_output_valid: bool | None
+    prompt_version: str
+
+
+class TriageDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticket_id: int = Field(gt=0)
+    category: TicketCategory
+    priority: Literal["low", "normal", "high", "urgent"]
+    suggested_reply: str = Field(max_length=800)
+
+
+class TriageDecisionRead(BaseModel):
+    suggestion_id: int
+    decision: Literal["accepted", "overridden"]
+    logged: bool = True
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=4000)

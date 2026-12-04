@@ -1,8 +1,10 @@
+import json
 from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -10,13 +12,15 @@ from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from jwt.exceptions import InvalidTokenError
 
+from app import config as _config  # Load backend/.env before reading security/provider settings.
+from app.ai import PROMPT_VERSION, generate_triage, stream_chat
 from app.database import get_session
-from app.models import Comment, Task, Ticket, User
-from app.schemas import CommentCreate, CommentRead, Page, TaskCreate, TaskRead, TaskUpdate, TicketCreate, TicketRead, TicketSummary, TicketUpdate, UserCreate, UserRead
+from app.models import AITriageLog, Comment, Task, Ticket, User
+from app.schemas import ChatRequest, CommentCreate, CommentRead, Page, TaskCreate, TaskRead, TaskUpdate, TicketCreate, TicketRead, TicketSummary, TicketUpdate, TriageDecision, TriageDecisionRead, TriageRequest, TriageResult, UserCreate, UserRead
 from app.security import create_access_token, hash_password, verify_password, decode_access_token
 from app.sla import calculate_sla_due_at
 
-app = FastAPI(title="FS02 Ticket API", version="1.0.0", description="Training API for FastAPI, persistence, migrations, pagination and structured errors.")
+app = FastAPI(title="Seanergy Ticket API", version="1.1.0", description="Training API for ticket workflows, SLA tracking, and optional AI-assisted triage.")
 
 app.add_middleware(
     CORSMiddleware,
@@ -51,11 +55,6 @@ async def integrity_problem_handler(request: Request, exc: IntegrityError):
     return problem(409, "Conflict", "The request conflicts with existing data.", request.url.path)
 
 
-@app.get("/health", tags=["health"])
-def health():
-    return {"status": "ok"}
-
-
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
 
@@ -82,6 +81,95 @@ def authorized_ticket(ticket_id: int, user: User, session: Session) -> Ticket:
     if user.role != "agent" and ticket.owner_id != user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot access this ticket.")
     return ticket
+
+
+@app.get("/health", tags=["health"])
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/ai/triage", response_model=TriageResult, tags=["AI training"])
+def ai_triage(payload: TriageRequest, current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    """Suggest ticket fields; defaults to local mock mode until configured with a provider key."""
+    outcome = generate_triage(payload.title, payload.description)
+    log_entry = AITriageLog(
+        user_id=current_user.id,
+        provider=outcome.provider,
+        model=outcome.model,
+        mode=outcome.mode,
+        prompt_version=PROMPT_VERSION,
+        suggested_category=outcome.suggestion.category,
+        suggested_priority=outcome.suggestion.priority,
+        suggested_reply=outcome.suggestion.suggested_reply,
+        input_tokens=outcome.input_tokens,
+        output_tokens=outcome.output_tokens,
+        latency_ms=outcome.latency_ms,
+        fallback_used=outcome.fallback_used,
+        fallback_reason=outcome.fallback_reason,
+        structured_output_valid=outcome.structured_output_valid,
+    )
+    session.add(log_entry)
+    session.commit()
+    session.refresh(log_entry)
+    return TriageResult(
+        suggestion_id=log_entry.id,
+        suggestion=outcome.suggestion,
+        provider=outcome.provider,
+        mode=outcome.mode,
+        model=outcome.model,
+        input_tokens=outcome.input_tokens,
+        output_tokens=outcome.output_tokens,
+        latency_ms=outcome.latency_ms,
+        fallback_used=outcome.fallback_used,
+        fallback_reason=outcome.fallback_reason,
+        structured_output_valid=outcome.structured_output_valid,
+        prompt_version=PROMPT_VERSION,
+    )
+
+
+@app.post("/ai/triage/{suggestion_id}/decision", response_model=TriageDecisionRead, tags=["AI training"])
+def record_triage_decision(
+    suggestion_id: int,
+    payload: TriageDecision,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    entry = session.get(AITriageLog, suggestion_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Triage suggestion not found.")
+    if entry.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot record a decision for this suggestion.")
+    # Only attach a decision to a ticket the caller is already authorized to use.
+    authorized_ticket(payload.ticket_id, current_user, session)
+    if entry.decision is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A decision was already recorded for this suggestion.")
+    is_accepted = (
+        payload.category == entry.suggested_category
+        and payload.priority == entry.suggested_priority
+        and payload.suggested_reply == entry.suggested_reply
+    )
+    entry.ticket_id = payload.ticket_id
+    entry.decision = "accepted" if is_accepted else "overridden"
+    entry.final_category = payload.category
+    entry.final_priority = payload.priority
+    entry.reply_edited = payload.suggested_reply != entry.suggested_reply
+    session.commit()
+    return TriageDecisionRead(suggestion_id=entry.id, decision=entry.decision)
+
+
+@app.post("/ai/chat/stream", tags=["AI training"])
+async def ai_chat_stream(payload: ChatRequest, current_user: User = Depends(get_current_user)):
+    """Stream a short service-desk response as server-sent events."""
+    async def event_stream():
+        async for text in stream_chat(payload.message):
+            yield f"data: {json.dumps({'delta': text}, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/auth/token", tags=["authentication"])
